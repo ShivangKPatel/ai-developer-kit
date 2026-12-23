@@ -21,10 +21,44 @@ class Installers(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
 
-    def command(self, tool, repo, *flags, mode="both", ok=True):
-        result = subprocess.run([*tool, mode, str(repo), *flags], capture_output=True, text=True)
+    def command(self, tool, repo, *flags, mode="both", ok=True, answer=""):
+        result = subprocess.run([*tool, mode, str(repo), *flags], capture_output=True, text=True, input=answer + "\n", timeout=10)
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result.stdout
+
+    def test_selection(self):
+        for i, tool in enumerate(TOOLS):
+            repo = self.base / str(i)
+            notes = ["AGENTS.md", "apps/store/AI-NOTES.md", "docs/team rules.md"]
+            for name in notes + ["vendor/sample/CLAUDE.md"]:
+                f = repo / name
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("existing")
+            before = snapshot(repo)
+            pick = ("--instructions", "select")
+            for bad in ("0", "q", "", "99", "1,abc"):
+                self.command(tool, repo, *pick, "--apply", answer=bad, ok=False)
+            self.command(tool, repo, *pick, answer="all")
+            self.assertEqual(before, snapshot(repo))
+            menu = self.command(tool, repo, *pick, "--apply", answer="3, 2,2")
+            self.assertIn("3 - docs/team rules.md", menu)
+            self.assertNotIn("vendor/sample", menu)
+            file = repo / ".ai/team-selection.json"
+            self.assertEqual(json.loads(file.read_text())["paths"], notes[1:])
+            self.command(TOOLS[1-i], repo, "--check")
+            self.command(tool, repo, "--instructions", "all", "--apply")
+            self.assertEqual(json.loads(file.read_text())["paths"], notes[:2])
+            installed = snapshot(repo)
+            self.command(TOOLS[1-i], repo, *pick, "--apply", answer="all")
+            self.command(TOOLS[1-i], repo, "--instructions", "all", "--check")
+            self.assertEqual(installed, snapshot(repo))
+            for name, data in before.items():
+                self.assertEqual(installed[name], data)
+            (repo / notes[1]).unlink()
+            self.command(tool, repo, "--check", ok=False)
+            file.write_text('{"unrelated":true}')
+            self.command(tool, repo, "--instructions", "all", "--apply", ok=False)
+            self.assertEqual(file.read_text(), '{"unrelated":true}')
 
     def test_new_installs(self):
         for mode in ("claude", "codex", "both"):

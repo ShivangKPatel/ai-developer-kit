@@ -10,7 +10,7 @@ The Notion guide may require access. All setup instructions are included below.
 
 1. Clone this repository or select **Code → Download ZIP** and extract it outside your target project. Review the files under `project/`, including hidden folders. Open a terminal in the kit directory containing both installers.
 2. Choose **either Node.js 20+ or Python 3.9+**. Both installers use only built-in modules and copy the same files. Replace the example path and choose `claude`, `codex` or `both`.
-3. Use just one of the following blocks. Preview with the first command, then check the proposed paths before running the second.
+3. To [choose notes from multiple folders](#select-instructions-from-several-folders), add `--instructions select`. Use just one of the following blocks. Preview with the first command, then check the proposed paths before running the second.
 
 **Node.js**
 
@@ -30,7 +30,7 @@ On Windows keep `node` or replace `python3` with `py -3`. For either installer, 
 
 ## Use your existing project instructions
 
-The installers **add missing files only**. Run a preview first. Lines starting with `+` show new files. A `preserve` line means a local file differs and stays intact. For example, a team with its own `CLAUDE.md`, `AGENTS.md`, `.ai/project.md` or hook settings can install the skills without merging those files. Existing settings keep their current hooks. No new hook is added to an existing settings file.
+The installers **preserve your project instructions**. Run a preview first. Lines starting with `+` show new files. A `preserve` line means a local file differs and stays intact. For example, a team with its own `CLAUDE.md`, `AGENTS.md`, `.ai/project.md` or hook settings can install the skills without merging those files. Existing settings keep their current hooks. No new hook is added to an existing settings file.
 
 ### What gets picked up
 
@@ -40,7 +40,35 @@ The installers **add missing files only**. Run a preview first. Lines starting w
 
 These are instructions for the kit's skills and agents. Native instruction loading in ordinary chats depends on your tool. Existing root files are never patched to add imports.
 
-### Add custom notes
+### Select instructions from several folders
+
+Use **one** of these commands for a guided installation. Leave off `--apply` for a read-only preview.
+
+```sh
+node install.mjs both "/path/to/repository" --instructions select --apply
+python3 install.py both "/path/to/repository" --instructions select --apply
+```
+
+The installer lists candidate Markdown files across the repository. For example:
+
+```text
+1 * AGENTS.md
+2 * apps/store/AI-NOTES.md
+3 * docs/architecture.md
+4 - docs/team rules.md
+```
+
+- Type **all** to select all starred files. These match known instruction names. Other Markdown files stay out unless you pick them.
+- Type **1,2,4** to select specific files, including custom names. Use the numbers shown for your project.
+- Type **q** to cancel without writing. Empty or invalid responses also stop the install.
+
+For automation, pass `--instructions all` to select all recognized notes without a prompt. Without a mode, the installer keeps your previous selection or uses automatic discovery. If the repository has no notes, omit the flag.
+
+The kit saves paths in `.ai/team-selection.json`. Re-run the picker to replace that list or include newly added files. A nested note applies within its directory tree. Notes in a package's `docs/` or `.claude/` apply to that package. Root and root `docs/` notes apply across the project. Native instructions, `.ai/project.md` and explicitly registered project-wide files below still apply. The picker does not disable rules your assistant loads independently.
+
+When selecting notes on an older installation, the installer updates the previous unmodified kit context guide to support selections. If it reports `preserve .ai/team-context.md`, merge the selection rule from [the current guide](project/.ai/team-context.md) into your customized version before relying on the picker.
+
+### Register project-wide notes explicitly
 
 For a project-wide Markdown file with another name, supply its path relative to the target repository. Use forward slashes. Pick one installer. Omit `--apply` for a preview.
 

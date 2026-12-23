@@ -1,4 +1,5 @@
 {
+  "previousContextSha256": "36dc9ab2db354f1ed0ab7d667ada2d5495cbdd7182200137b5bd5e2f77a7eabd",
   "notes": ["agents.md", "agents.override.md", "claude.md", "ai-note.md", "ai-notes.md", "ai_note.md", "ai_notes.md", "conventions.md"],
   "skip": [".git", ".hg", ".svn", "node_modules", ".venv", "venv", "vendor", "dist", "build", "coverage", ".next", "__pycache__", "target", ".cache", ".tox", ".gradle"],
   "markers": {

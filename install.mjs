@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -5,20 +6,28 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const usage = 'node install.mjs <claude|codex|both> <repository> [--apply | --check] [--instructions PATH] [--no-hooks]';
+const usage = 'node install.mjs <claude|codex|both> <repository> [--apply | --check] [--instructions PATH|all|select] [--no-hooks]';
 const source = fileURLToPath(new URL('./project', import.meta.url));
 
 const rules = JSON.parse(fs.readFileSync(new URL('./discovery.json', import.meta.url), 'utf8'));
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
-function discover(root, dir = '') {
+function discover(root, candidates, dir = '') {
   for (const item of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const name = item.name;
     const rel = dir ? dir + '/' + name : name;
-    if (item.isDirectory() && !rules.skip.includes(name)) discover(root, rel);
+    if (item.isDirectory() && !rules.skip.includes(name)) discover(root, candidates, rel);
     if (!item.isFile()) continue;
-    if (rules.notes.includes(name.toLowerCase()) || rel.toLowerCase() === '.ai/project.md'
-        || rel.toLowerCase().endsWith('docs/architecture.md')) console.log('notes', rel);
+    if (rel.toLowerCase().endsWith('.md') && rel !== '.ai/team-context.md' &&
+        !['.ai/workflows/', '.ai/templates/', '.claude/skills/', '.agents/skills/', '.claude/agents/']
+          .some(prefix => rel.startsWith(prefix))) {
+      const known = rules.notes.includes(name.toLowerCase()) || rel.toLowerCase() === '.ai/project.md'
+        || rel.toLowerCase().split('/').slice(-2).join('/') === 'docs/architecture.md';
+      if (['AGENTS.md', 'CLAUDE.md', '.ai/project.md'].includes(rel)
+          && fs.readFileSync(path.join(root, rel)).equals(fs.readFileSync(path.join(source, rel)))) continue;
+      candidates.set(rel, known);
+      if (known) console.log('notes', rel);
+    }
     if (Object.hasOwn(rules.markers, name)) console.log('hint', rel, rules.markers[name]);
     const file = path.join(root, rel);
     if (name !== 'package.json' || fs.statSync(file).size > 2000000) continue;
@@ -54,7 +63,68 @@ function validateNote(root, name) {
   console.log('custom notes', name);
 }
 
-function main() {
+const selectionFile = '.ai/team-selection.json';
+const modes = new Set(['all', 'select', 'custom']);
+const compare = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+async function choose(mode, candidates) {
+  const ordered = [...candidates.keys()].sort((a, b) =>
+    Number(candidates.get(b)) - Number(candidates.get(a)) || compare(a, b));
+  if (!ordered.length) throw new Error('No Markdown files found. Omit the selection option to install defaults.');
+  if (mode !== 'all') {
+    console.log('Select trusted instructions. * marks recognized notes.');
+    ordered.forEach((name, i) => console.log(i + 1, candidates.get(name) ? '*' : '-', name));
+    const lines = createInterface({ input: process.stdin, terminal: false });
+    let answer;
+    try {
+      process.stdout.write('Type all for starred notes, file numbers (1,3,5), or q to cancel: ');
+      for await (const line of lines) {
+        answer = line.trim().toLowerCase();
+        break;
+      }
+    } finally {
+      lines.close();
+      process.stdin.pause();
+    }
+    if (answer === undefined) throw new Error('No selection supplied. Use --instructions all or explicit paths.');
+    if (!answer || answer === 'q') throw new Error('Selection cancelled. Nothing written.');
+    if (answer !== 'all') {
+      const chosen = new Set();
+      for (const input of answer.split(',')) {
+        const token = input.trim();
+        if (!/^[0-9]+$/.test(token) || Number(token) < 1 || Number(token) > ordered.length)
+          throw new Error('Invalid selection. Enter file numbers separated by commas.');
+        chosen.add(ordered[Number(token) - 1]);
+      }
+      return [...chosen].sort(compare);
+    }
+  }
+  const selected = ordered.filter(name => candidates.get(name));
+  if (!selected.length) throw new Error('No recognized notes found. Try --instructions select.');
+  return selected;
+}
+
+async function selection(root, mode, candidates, checking) {
+  const file = path.join(root, selectionFile);
+  const info = stat(file);
+  if (info && !info.isFile()) throw new Error('Unsafe selection file');
+  let existing;
+  if (info) {
+    existing = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (existing?.format !== 'ai-developer-kit/v1' || Object.keys(existing).length !== 2 ||
+        !Array.isArray(existing.paths) || !existing.paths.length || existing.paths.some(p => typeof p !== 'string'))
+      throw new Error('Unrecognized selection file. Nothing written.');
+  }
+  if (!mode && !existing) return;
+  const paths = mode ? await choose(mode, candidates) : existing.paths;
+  for (const name of paths) validateNote(root, name);
+  if (JSON.stringify(paths) === JSON.stringify(existing?.paths)) return;
+  if (checking) throw new Error('Selection differs from saved paths.');
+  console.log(existing ? 'update' : '+', selectionFile);
+  return JSON.stringify({ format: 'ai-developer-kit/v1', paths }, null, 2) + '\n';
+}
+
+async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -79,7 +149,11 @@ function main() {
   const entries = ['.ai', 'AGENTS.md'];
   if (tool !== 'codex') entries.push('.claude', 'CLAUDE.md');
   if (tool !== 'claude') entries.push('.agents', '.codex');
-  discover(root);
+  const requests = values.instructions ?? [];
+  const selectedModes = requests.filter(item => modes.has(item));
+  if (selectedModes.length > 1) throw new Error('Choose one selection mode');
+  const candidates = new Map();
+  discover(root, candidates);
   const planned = new Map();
   function collect(name) {
     if (path.basename(name) === '.DS_Store') return;
@@ -103,7 +177,9 @@ function main() {
       validateNote(root, JSON.parse(fs.readFileSync(file, 'utf8')));
     }
   }
-  for (const name of values.instructions ?? []) {
+  const change = await selection(root, selectedModes[0], candidates, values.check);
+  for (const name of requests) {
+    if (modes.has(name)) continue;
     validateNote(root, name);
     const key = createHash('sha256').update(name).digest('hex');
     planned.set('.ai/team-sources/' + key + '.json', Buffer.from(JSON.stringify(name) + '\n'));
@@ -125,6 +201,12 @@ function main() {
       console.log('+', name);
     } else if (!existing.isFile()) throw new Error('Unsafe destination ' + name);
     else if (!data.equals(fs.readFileSync(to))) {
+      if (name === '.ai/team-context.md' && selectedModes.length &&
+          createHash('sha256').update(fs.readFileSync(to)).digest('hex') === rules.previousContextSha256) {
+        console.log('update stock context', name);
+        pending.push({ to, data, replace: true });
+        continue;
+      }
       if (name.startsWith('.ai/team-sources/')) throw new Error('Conflicting source registration ' + name);
       console.log('preserve', name);
       if (name.includes('/skills/') || name.includes('/agents/') || name === '.ai/team-context.md')
@@ -137,15 +219,22 @@ function main() {
     process.exitCode = pending.length || review ? 1 : 0;
     return;
   }
+  if (change) pending.push({ to: path.join(root, selectionFile), data: change, replace: Boolean(stat(path.join(root, selectionFile))) });
   if (values.apply) {
-    for (const { to, data } of pending) {
+    for (const { to, data, replace } of pending) {
       fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.writeFileSync(to, data, { flag: 'wx' });
+      if (replace) {
+        const temp = fs.mkdtempSync(path.join(path.dirname(to), '.selection-'));
+        const file = path.join(temp, 'paths.json');
+        fs.writeFileSync(file, data, { flag: 'wx' });
+        fs.renameSync(file, to);
+        fs.rmdirSync(temp);
+      } else fs.writeFileSync(to, data, { flag: 'wx' });
     }
   }
-  console.log(pending.length, values.apply ? 'files added' : 'new files proposed. Use --apply to install.');
+  console.log(pending.length, values.apply ? 'files written' : 'file changes proposed. Use --apply to install.');
 }
-try { main(); } catch (error) {
+try { await main(); } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 }

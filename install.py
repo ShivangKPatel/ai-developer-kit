@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 BASE = Path(__file__).resolve().parent
 SOURCE = BASE / "project"
@@ -16,6 +17,7 @@ def discover(root):
     def fail(error):
         raise error
 
+    candidates = {}
     for folder, dirs, files in os.walk(root, onerror=fail):
         directory = Path(folder)
         dirs[:] = sorted(d for d in dirs if d not in RULES["skip"] and not (directory / d).is_symlink())
@@ -24,9 +26,16 @@ def discover(root):
             if path.is_symlink() or not path.is_file():
                 continue
             rel = path.relative_to(root).as_posix()
-            if (name.lower() in RULES["notes"] or rel.lower() == ".ai/project.md"
-                    or rel.lower().endswith("docs/architecture.md")):
-                print("notes", rel)
+            if rel.lower().endswith(".md") and not rel.startswith((
+                    ".ai/workflows/", ".ai/templates/", ".claude/skills/", ".agents/skills/", ".claude/agents/"
+            )) and rel != ".ai/team-context.md":
+                known = (name.lower() in RULES["notes"] or rel.lower() == ".ai/project.md"
+                         or rel.lower().split("/")[-2:] == ["docs", "architecture.md"])
+                if rel in ("AGENTS.md", "CLAUDE.md", ".ai/project.md") and path.read_bytes() == (SOURCE / rel).read_bytes():
+                    continue
+                candidates[rel] = known
+                if known:
+                    print("notes", rel)
             if name in RULES["markers"]:
                 print("hint", rel, RULES["markers"][name])
             if name != "package.json" or path.stat().st_size > 2_000_000:
@@ -48,6 +57,7 @@ def discover(root):
                 for key in sorted(scripts):
                     if key in ("check", "lint", "build", "typecheck") or key.split(":")[0] == "test":
                         print("script", rel, json.dumps(key))
+    return candidates
 
 
 def validate_note(root, name):
@@ -65,6 +75,64 @@ def validate_note(root, name):
     print("custom notes", name)
 
 
+SELECTION = ".ai/team-selection.json"
+MODES = {"all", "select", "custom"}
+
+
+def choose(mode, candidates):
+    ordered = sorted(candidates, key=lambda name: (not candidates[name], name))
+    if not ordered:
+        raise ValueError("No Markdown files found. Omit the selection option to install defaults.")
+    if mode != "all":
+        print("Select trusted instructions. * marks recognized notes.")
+        for i, name in enumerate(ordered, 1):
+            print(i, "*" if candidates[name] else "-", name)
+        try:
+            answer = input("Type all for starred notes, file numbers (1,3,5), or q to cancel: ").strip().lower()
+        except EOFError:
+            raise ValueError("No selection supplied. Use --instructions all or explicit paths.")
+        if answer in ("", "q"):
+            raise ValueError("Selection cancelled. Nothing written.")
+        if answer != "all":
+            chosen = set()
+            for token in answer.split(","):
+                token = token.strip()
+                if not token.isascii() or not token.isdigit() or not 1 <= int(token) <= len(ordered):
+                    raise ValueError("Invalid selection. Enter file numbers separated by commas.")
+                chosen.add(ordered[int(token) - 1])
+            return sorted(chosen)
+    selected = sorted(name for name in ordered if candidates[name])
+    if not selected:
+        raise ValueError("No recognized notes found. Try --instructions select.")
+    return selected
+
+
+def selection(root, mode, candidates, checking):
+    file = root / SELECTION
+    if file.is_symlink() or (file.exists() and not file.is_file()):
+        raise ValueError("Unsafe selection file")
+    existing = None
+    if file.exists():
+        existing = json.loads(file.read_text(encoding="utf-8"))
+        if (not isinstance(existing, dict) or set(existing) != {"format", "paths"}
+                or existing["format"] != "ai-developer-kit/v1"
+                or not isinstance(existing["paths"], list) or not existing["paths"]
+                or not all(isinstance(name, str) for name in existing["paths"])):
+            raise ValueError("Unrecognized selection file. Nothing written.")
+    if not mode and not existing:
+        return None
+    paths = choose(mode, candidates) if mode else existing["paths"]
+    for name in paths:
+        validate_note(root, name)
+    result = {"format": "ai-developer-kit/v1", "paths": paths}
+    if result == existing:
+        return None
+    if checking:
+        raise ValueError("Selection differs from saved paths.")
+    print("update" if existing else "+", SELECTION)
+    return (json.dumps(result, indent=2, ensure_ascii=False) + "\n").encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", choices=["claude", "codex", "both"])
@@ -73,7 +141,8 @@ def main():
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--check", action="store_true")
     parser.add_argument("--no-hooks", action="store_true")
-    parser.add_argument("--instructions", action="append", default=[], metavar="PATH")
+    parser.add_argument("--instructions", action="append", default=[], metavar="PATH|all|select",
+                        help="Repeat paths, use all recognized notes or select by number")
     args = parser.parse_args()
     root = args.repository.expanduser().resolve()
     if not root.is_dir() or root == SOURCE or SOURCE in root.parents:
@@ -83,7 +152,10 @@ def main():
         folders.update(["CLAUDE.md", ".claude"])
     if args.tool != "claude":
         folders.update([".agents", ".codex"])
-    discover(root)
+    modes = [item for item in args.instructions if item in MODES]
+    if len(modes) > 1:
+        parser.error("Choose one selection mode")
+    candidates = discover(root)
     planned = {}
     for path in sorted(SOURCE.rglob("*")):
         rel = path.relative_to(SOURCE)
@@ -105,12 +177,16 @@ def main():
         if entry.is_symlink() or not entry.is_file():
             raise ValueError("Invalid source registration")
         validate_note(root, json.loads(entry.read_text(encoding="utf-8")))
+    change = selection(root, modes[0] if modes else None, candidates, args.check)
     for name in args.instructions:
+        if name in MODES:
+            continue
         validate_note(root, name)
         key = hashlib.sha256(name.encode()).hexdigest()
         planned[f".ai/team-sources/{key}.json"] = (json.dumps(name, ensure_ascii=False) + "\n").encode()
 
     pending = []
+    replace = set()
     review = False
     for name, data in sorted(planned.items()):
         dest = root / name
@@ -121,7 +197,14 @@ def main():
         if dest.is_symlink() or (dest.exists() and not dest.is_file()):
             raise ValueError("Unsafe destination " + name)
         if dest.exists():
-            if dest.read_bytes() != data:
+            original = dest.read_bytes()
+            if original != data:
+                if (name == ".ai/team-context.md" and modes
+                        and hashlib.sha256(original).hexdigest() == RULES["previousContextSha256"]):
+                    print("update stock context", name)
+                    pending.append((dest, data))
+                    replace.add(dest)
+                    continue
                 if name.startswith(".ai/team-sources/"):
                     raise ValueError("Conflicting source registration " + name)
                 print("preserve", name)
@@ -135,12 +218,21 @@ def main():
     if args.check:
         print(len(pending), "missing files")
         return int(bool(pending) or review)
+    if change is not None:
+        if (root / SELECTION).exists():
+            replace.add(root / SELECTION)
+        pending.append((root / SELECTION, change))
     if args.apply:
         for dest, data in pending:
             dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest in replace:
+                with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
+                    temp.write(data)
+                os.replace(temp.name, dest)
+                continue
             with dest.open("xb") as stream:
                 stream.write(data)
-    print(len(pending), "files added" if args.apply else "new files proposed. Use --apply to install.")
+    print(len(pending), "files written" if args.apply else "file changes proposed. Use --apply to install.")
     return 0
 
 
