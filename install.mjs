@@ -67,6 +67,44 @@ const selectionFile = '.ai/team-selection.json';
 const modes = new Set(['all', 'select', 'custom']);
 const compare = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
+let lines, answers;
+async function ask(prompt) {
+  if (!lines) {
+    lines = createInterface({ input: process.stdin, terminal: false });
+    answers = lines[Symbol.asyncIterator]();
+  }
+  process.stdout.write(prompt);
+  const { value, done } = await answers.next();
+  if (done || value.trim().toLowerCase() === 'q') throw new Error('Cancelled. Nothing written.');
+  return value.trim();
+}
+
+async function confirm(prompt) {
+  for (;;) {
+    const answer = (await ask(prompt + ' [y/N] ')).toLowerCase();
+    if (['', 'n', 'no', 'y', 'yes'].includes(answer)) return ['y', 'yes'].includes(answer);
+    console.log('Enter y or n.');
+  }
+}
+
+async function guidedSetup() {
+  console.log('AI Developer Kit | Enter q to cancel');
+  const tools = new Map([['1', 'claude'], ['2', 'codex'], ['3', 'both']]);
+  let tool;
+  for (;;) {
+    const choice = (await ask('1. Choose 1 Claude Code, 2 Codex or 3 Both: ')).toLowerCase();
+    tool = tools.get(choice) ?? choice;
+    if (['claude', 'codex', 'both'].includes(tool)) break;
+    console.log('Choose 1, 2 or 3.');
+  }
+  for (;;) {
+    const folder = (await ask('2. Project folder (path to existing repository): ')).replace(/^["']|["']$/g, '');
+    const target = folder === '~' || folder.startsWith('~/') ? path.join(homedir(), folder.slice(2)) : folder;
+    if (target && fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) return [tool, folder];
+    console.log('Enter an existing folder.');
+  }
+}
+
 async function choose(mode, candidates) {
   const ordered = [...candidates.keys()].sort((a, b) =>
     Number(candidates.get(b)) - Number(candidates.get(a)) || compare(a, b));
@@ -74,19 +112,10 @@ async function choose(mode, candidates) {
   if (mode !== 'all') {
     console.log('Select trusted instructions. * marks recognized notes.');
     ordered.forEach((name, i) => console.log(i + 1, candidates.get(name) ? '*' : '-', name));
-    const lines = createInterface({ input: process.stdin, terminal: false });
-    let answer;
-    try {
-      process.stdout.write('Type all for starred notes, file numbers (1,3,5), or q to cancel: ');
-      for await (const line of lines) {
-        answer = line.trim().toLowerCase();
-        break;
-      }
-    } finally {
-      lines.close();
-      process.stdin.pause();
-    }
-    if (answer === undefined) throw new Error('No selection supplied. Use --instructions all or explicit paths.');
+    const answer = (await ask(mode === 'guided'
+      ? '3. Type all for starred notes, numbers (1,3), or Enter for saved/default rules: '
+      : 'Type all for starred notes, file numbers (1,3,5), or q to cancel: ')).toLowerCase();
+    if (!answer && mode === 'guided') return null;
     if (!answer || answer === 'q') throw new Error('Selection cancelled. Nothing written.');
     if (answer !== 'all') {
       const chosen = new Set();
@@ -116,7 +145,11 @@ async function selection(root, mode, candidates, checking) {
       throw new Error('Unrecognized selection file. Nothing written.');
   }
   if (!mode && !existing) return;
-  const paths = mode ? await choose(mode, candidates) : existing.paths;
+  const paths = (mode ? await choose(mode, candidates) : null) ?? existing?.paths;
+  if (!paths) {
+    console.log('Using automatic discovery.');
+    return;
+  }
   for (const name of paths) validateNote(root, name);
   if (JSON.stringify(paths) === JSON.stringify(existing?.paths)) return;
   if (checking) throw new Error('Selection differs from saved paths.');
@@ -136,8 +169,9 @@ async function main() {
     }
   });
   if (values.help) return console.log(usage, '\nPreview by default. Use --apply to add files.');
-  const [tool, repo] = positionals;
-  if ((values.apply && values.check) || positionals.length !== 2 || !repo || !['claude', 'codex', 'both'].includes(tool))
+  const guided = process.argv.length === 2;
+  const [tool, repo] = guided ? await guidedSetup() : positionals;
+  if ((values.apply && values.check) || (!guided && positionals.length !== 2) || !repo || !['claude', 'codex', 'both'].includes(tool))
     throw new Error(usage);
   const target = repo === '~' || repo.startsWith('~/') ? path.join(homedir(), repo.slice(2)) : repo;
   const root = fs.realpathSync(target);
@@ -154,6 +188,10 @@ async function main() {
   if (selectedModes.length > 1) throw new Error('Choose one selection mode');
   const candidates = new Map();
   discover(root, candidates);
+  if (guided) {
+    if (candidates.size) selectedModes.push('guided');
+    else console.log('3. No Markdown files found. Using automatic discovery.');
+  }
   const planned = new Map();
   function collect(name) {
     if (path.basename(name) === '.DS_Store') return;
@@ -178,6 +216,13 @@ async function main() {
     }
   }
   const change = await selection(root, selectedModes[0], candidates, values.check);
+  if (guided) {
+    if (!await confirm('4. Include the optional startup reminder hook?')) {
+      planned.delete('.claude/settings.json');
+      planned.delete('.codex/hooks.json');
+    }
+    console.log('Preview:', tool, 'in', root);
+  }
   for (const name of requests) {
     if (modes.has(name)) continue;
     validateNote(root, name);
@@ -220,6 +265,12 @@ async function main() {
     return;
   }
   if (change) pending.push({ to: path.join(root, selectionFile), data: change, replace: Boolean(stat(path.join(root, selectionFile))) });
+  if (guided) {
+    if (!pending.length) return console.log('No changes needed.');
+    if (!await confirm('5. Apply ' + pending.length + ' file changes to ' + root + ' for ' + tool + '?'))
+      return console.log('Cancelled. Nothing written.');
+    values.apply = true;
+  }
   if (values.apply) {
     for (const { to, data, replace } of pending) {
       fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -237,4 +288,7 @@ async function main() {
 try { await main(); } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
+} finally {
+  lines?.close();
+  if (lines) process.stdin.pause();
 }

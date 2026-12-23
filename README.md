@@ -8,9 +8,29 @@ The Notion guide may require access. All setup instructions are included below.
 
 ## Install in a repository
 
-1. Clone this repository or select **Code → Download ZIP** and extract it outside your target project. Review the files under `project/`, including hidden folders. Open a terminal in the kit directory containing both installers.
-2. Choose **either Node.js 20+ or Python 3.9+**. Both installers use only built-in modules and copy the same files. Replace the example path and choose `claude`, `codex` or `both`.
-3. To [choose notes from multiple folders](#select-instructions-from-several-folders), add `--instructions select`. Use just one of the following blocks. Preview with the first command, then check the proposed paths before running the second.
+Download the kit using **Code > Download ZIP** or clone the repository. Extract it outside your project. Open a terminal in the folder containing both installers. Run **one** command with Node.js 20+ or Python 3.9+. No packages to install.
+
+**Node.js**
+```sh
+node install.mjs
+```
+
+**Python** (use `py -3 install.py` on Windows)
+```sh
+python3 install.py
+```
+
+1. Choose **1** for Claude Code, **2** for Codex or **3** for both.
+2. Enter the path to an existing project folder.
+3. Type `all` for starred notes, enter numbers such as `1,3,5`, or press Enter to keep your saved selection or automatic discovery. If there are no Markdown files, setup skips the picker.
+4. Choose whether to include the optional startup reminder. Press Enter to skip it. Existing hooks stay in place.
+5. Check the target folder and proposed files. Type **y** to install. Press Enter to cancel or type **q** at any prompt to quit.
+
+Start a fresh session in the target project and [try your first workflow](#first-run). For a different selection, rerun the same installer. Changing tools adds missing files and leaves the previous tool's files in place.
+
+### Scripted installation
+
+For automation, choose `claude`, `codex` or `both` and supply the repository path. The first command previews changes. The second installs them. These commands include the startup reminder unless you add `--no-hooks`.
 
 **Node.js**
 
@@ -42,7 +62,7 @@ These are instructions for the kit's skills and agents. Native instruction loadi
 
 ### Select instructions from several folders
 
-Use **one** of these commands for a guided installation. Leave off `--apply` for a read-only preview.
+To open just the file picker with a preset tool and folder, choose one command below. Leave off `--apply` for a read-only preview.
 
 ```sh
 node install.mjs both "/path/to/repository" --instructions select --apply

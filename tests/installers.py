@@ -26,6 +26,39 @@ class Installers(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result.stdout
 
+    def test_guided_install(self):
+        for tool in TOOLS:
+            for choice, mode in [("1", "claude"), ("2", "codex"), ("3", "both")]:
+                repo = self.base / (mode + " " + tool[-1].split(".")[-1])
+                repo.mkdir()
+                answers = [choice, str(repo)]
+                if choice != "1":
+                    (repo / "AI-NOTES.md").write_text("existing")
+                    (repo / "manual.md").write_text("other")
+                    answers.append("all" if choice == "2" else "1,2")
+                hooks = choice == "3"
+                answers.append("y" if hooks else "")
+                before = snapshot(repo)
+                for final in ("n", "", "y"):
+                    result = subprocess.run(tool, input="\n".join(answers + [final, ""]),
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("Preview:", result.stdout)
+                    if final != "y":
+                        self.assertEqual(snapshot(repo), before)
+                self.command(tool, repo, *([] if hooks else ["--no-hooks"]), "--check", mode=mode)
+                files = snapshot(repo)
+                self.assertEqual("CLAUDE.md" in files, mode != "codex")
+                self.assertEqual(".codex/hooks.json" in files, hooks)
+                if choice != "1":
+                    expected = ["AI-NOTES.md"] + (["manual.md"] if choice == "3" else [])
+                    self.assertEqual(json.loads(files[".ai/team-selection.json"])["paths"], expected)
+                    answers[2] = ""
+                    result = subprocess.run(tool, input="\n".join(answers + [""]), capture_output=True,
+                                            text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(snapshot(repo), files)
+
     def test_selection(self):
         for i, tool in enumerate(TOOLS):
             repo = self.base / str(i)

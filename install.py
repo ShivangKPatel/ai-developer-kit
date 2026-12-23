@@ -79,6 +79,37 @@ SELECTION = ".ai/team-selection.json"
 MODES = {"all", "select", "custom"}
 
 
+def ask(prompt):
+    answer = input(prompt).strip()
+    if answer.lower() == "q":
+        raise ValueError("Cancelled. Nothing written.")
+    return answer
+
+
+def guided_setup():
+    print("AI Developer Kit | Enter q to cancel")
+    tools = {"1": "claude", "2": "codex", "3": "both"}
+    while True:
+        choice = ask("1. Choose 1 Claude Code, 2 Codex or 3 Both: ").lower()
+        tool = tools.get(choice, choice)
+        if tool in tools.values():
+            break
+        print("Choose 1, 2 or 3.")
+    while True:
+        folder = ask("2. Project folder (path to existing repository): ").strip("\"'")
+        if folder and Path(folder).expanduser().is_dir():
+            return [tool, folder]
+        print("Enter an existing folder.")
+
+
+def confirm(prompt):
+    while True:
+        answer = ask(prompt + " [y/N] ").lower()
+        if answer in ("", "n", "no", "y", "yes"):
+            return answer in ("yes", "y")
+        print("Enter y or n.")
+
+
 def choose(mode, candidates):
     ordered = sorted(candidates, key=lambda name: (not candidates[name], name))
     if not ordered:
@@ -88,7 +119,12 @@ def choose(mode, candidates):
         for i, name in enumerate(ordered, 1):
             print(i, "*" if candidates[name] else "-", name)
         try:
-            answer = input("Type all for starred notes, file numbers (1,3,5), or q to cancel: ").strip().lower()
+            if mode == "guided":
+                answer = ask("3. Type all for starred notes, numbers (1,3), or Enter for saved/default rules: ").lower()
+                if not answer:
+                    return None
+            else:
+                answer = input("Type all for starred notes, file numbers (1,3,5), or q to cancel: ").strip().lower()
         except EOFError:
             raise ValueError("No selection supplied. Use --instructions all or explicit paths.")
         if answer in ("", "q"):
@@ -122,6 +158,11 @@ def selection(root, mode, candidates, checking):
     if not mode and not existing:
         return None
     paths = choose(mode, candidates) if mode else existing["paths"]
+    if paths is None:
+        if not existing:
+            print("Using automatic discovery.")
+            return None
+        paths = existing["paths"]
     for name in paths:
         validate_note(root, name)
     result = {"format": "ai-developer-kit/v1", "paths": paths}
@@ -143,7 +184,8 @@ def main():
     parser.add_argument("--no-hooks", action="store_true")
     parser.add_argument("--instructions", action="append", default=[], metavar="PATH|all|select",
                         help="Repeat paths, use all recognized notes or select by number")
-    args = parser.parse_args()
+    guided = len(sys.argv) == 1
+    args = parser.parse_args(guided_setup() if guided else None)
     root = args.repository.expanduser().resolve()
     if not root.is_dir() or root == SOURCE or SOURCE in root.parents:
         parser.error("Choose an existing repository outside the project template.")
@@ -156,6 +198,11 @@ def main():
     if len(modes) > 1:
         parser.error("Choose one selection mode")
     candidates = discover(root)
+    if guided:
+        if candidates:
+            modes.append("guided")
+        else:
+            print("3. No Markdown files found. Using automatic discovery.")
     planned = {}
     for path in sorted(SOURCE.rglob("*")):
         rel = path.relative_to(SOURCE)
@@ -178,6 +225,12 @@ def main():
             raise ValueError("Invalid source registration")
         validate_note(root, json.loads(entry.read_text(encoding="utf-8")))
     change = selection(root, modes[0] if modes else None, candidates, args.check)
+    if guided:
+        args.no_hooks = not confirm("4. Include the optional startup reminder hook?")
+        if args.no_hooks:
+            for key in (".claude/settings.json", ".codex/hooks.json"):
+                planned.pop(key, None)
+        print("Preview:", args.tool, "in", root)
     for name in args.instructions:
         if name in MODES:
             continue
@@ -222,6 +275,14 @@ def main():
         if (root / SELECTION).exists():
             replace.add(root / SELECTION)
         pending.append((root / SELECTION, change))
+    if guided:
+        if not pending:
+            print("No changes needed.")
+            return 0
+        if not confirm(f"5. Apply {len(pending)} file changes to {root} for {args.tool}?"):
+            print("Cancelled. Nothing written.")
+            return 0
+        args.apply = True
     if args.apply:
         for dest, data in pending:
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -239,5 +300,7 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("Input interrupted.")
     except (OSError, ValueError) as error:
         sys.exit(str(error))
