@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\n' '{\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"Team workflow active. Read .ai/project.md before changes. Use .ai/templates/pr.md for handoffs and identify checks you could not run.\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}
