@@ -26,13 +26,51 @@ python3 install.py both "/path/to/repository"
 python3 install.py both "/path/to/repository" --apply
 ```
 
-On Windows keep `node` or replace `python3` with `py -3`. For either installer, add `--no-hooks` to both commands unless your hook shell supports POSIX printf and quoting. The same flag works for teams that disallow hooks. The installer skips identical files and stops before copying on a conflict. It never installs dependencies, commits files or edits user settings.
+On Windows keep `node` or replace `python3` with `py -3`. For either installer, add `--no-hooks` to both commands unless your hook shell supports POSIX printf and quoting. The same flag works for teams that disallow hooks.
 
-**Existing setup?** Compare reported paths with their counterparts under `project/`. Keep existing rules. Manually copy the missing files and merge the relevant instructions and SessionStart entries into existing files, preserving other settings. Skip the CLAUDE.md import if the same instructions already load. Avoid copying the enclosing project directory into your repo. For a fresh repository you can also copy its contents, including dotfolders, directly to the root.
+## Use your existing project instructions
 
-### Configure your project
+The installers **add missing files only**. Run a preview first. Lines starting with `+` show new files. A `preserve` line means a local file differs and stays intact. For example, a team with its own `CLAUDE.md`, `AGENTS.md`, `.ai/project.md` or hook settings can install the skills without merging those files. Existing settings keep their current hooks. No new hook is added to an existing settings file.
 
-1. Edit `.ai/project.md` with verified commands, working directories, owners and performance budgets. Review the diff and share via your normal pull request process. To reverse a clean install, revert its dedicated commit. Preserve later team edits during removal.
+### What gets picked up
+
+- **At install time**, the preview reports instruction paths, stack hints from common manifests and selected script names such as `test:unit` from package.json. It skips dependency and build directories listed in [discovery.json](discovery.json). It never runs project commands. Check the suggested scripts and package manager yourself.
+- **When you invoke a new kit skill or agent**, it follows [the context guide](project/.ai/team-context.md). It checks the root and relevant package directories for `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `AI-NOTE.md`, `AI-NOTES.md`, underscore variants, `CONVENTIONS.md`, `docs/architecture.md` and `docs/conventions.md`. Keep the rules in their original files. The assistant reads the current text on each task.
+- **In a monorepo**, name the package in the task. A change under `apps/store` should use the root conventions and the store's own test rules. Rules from an unrelated sibling package stay out of scope. If relevant guidance conflicts, the assistant should identify the decision before editing.
+
+These are instructions for the kit's skills and agents. Native instruction loading in ordinary chats depends on your tool. Existing root files are never patched to add imports.
+
+### Add custom notes
+
+For a project-wide Markdown file with another name, supply its path relative to the target repository. Use forward slashes. Pick one installer. Omit `--apply` for a preview.
+
+```sh
+node install.mjs both "/path/to/repository" --instructions "docs/team rules.md" --apply
+python3 install.py both "/path/to/repository" --instructions "docs/team rules.md" --apply
+```
+
+Repeat `--instructions` for multiple files. The kit stores only paths in `.ai/team-sources/*.json`. Register trusted, non-sensitive files that teammates can access. If a file moves, remove its old registration and register the new path. Missing custom files, unsafe links and invalid destination paths stop installation before copying.
+
+### Verify or upgrade
+
+Use the same tool selection and `--no-hooks` choice as the install. Pick either command.
+
+```sh
+node install.mjs both "/path/to/repository" --check
+python3 install.py both "/path/to/repository" --check
+```
+
+The check writes nothing. It returns a nonzero exit code for missing files, broken registrations, unsafe paths or differences in skills, agents or `.ai/team-context.md`. Expected differences in user instructions and hook settings are allowed. This checks the files on disk. To confirm what the assistant actually reads, start a fresh session and ask:
+
+```text
+/team-plan For apps/store, list the instruction files you used, one package-specific rule and the test command with its working directory. Flag conflicts. Do not edit files or run tests.
+```
+
+Use `$team-plan` in Codex. Substitute a real package and compare the answer with the files. If upgrading from an older kit, run the installer again with `--apply`. For each preserved skill or agent flagged by `--check`, compare the local copy with [the templates](project/). To keep custom behavior, add “First follow .ai/team-context.md” to the existing procedure. Customized files continue to show up for review. Until then, explicitly ask the assistant to follow `.ai/team-context.md` before using an older skill.
+
+## Configure your project
+
+1. Use `.ai/project.md` for verified commands, working directories, owners and performance budgets that your existing notes do not cover. Review the diff and share via your normal pull request process. To reverse a clean install, revert its dedicated commit. Preserve later team edits during removal.
 2. Open a new local session from the repository root. Review requested project and hook trust before accepting. In Codex inspect `/hooks`. The optional startup hook emits static context only. It never tests code or blocks a merge. Keep required checks in CI.
 
 ## First run

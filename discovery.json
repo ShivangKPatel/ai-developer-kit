@@ -1,0 +1,15 @@
+{
+  "notes": ["agents.md", "agents.override.md", "claude.md", "ai-note.md", "ai-notes.md", "ai_note.md", "ai_notes.md", "conventions.md"],
+  "skip": [".git", ".hg", ".svn", "node_modules", ".venv", "venv", "vendor", "dist", "build", "coverage", ".next", "__pycache__", "target", ".cache", ".tox", ".gradle"],
+  "markers": {
+    "tsconfig.json": "TypeScript",
+    "pyproject.toml": "Python",
+    "requirements.txt": "Python",
+    "pytest.ini": "pytest",
+    "go.mod": "Go",
+    "Cargo.toml": "Rust",
+    "pom.xml": "Maven",
+    "manage.py": "Django project marker"
+  },
+  "packages": ["react", "next", "vue", "svelte", "express", "@angular/core", "typescript", "jest", "vitest", "mocha", "@playwright/test", "cypress"]
+}
