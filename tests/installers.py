@@ -31,7 +31,7 @@ class Installers(unittest.TestCase):
             for choice, mode in [("1", "claude"), ("2", "codex"), ("3", "both")]:
                 repo = self.base / (mode + " " + tool[-1].split(".")[-1])
                 repo.mkdir()
-                answers = [choice, str(repo)]
+                answers = ["1", choice, str(repo)]
                 if choice != "1":
                     (repo / "AI-NOTES.md").write_text("existing")
                     (repo / "manual.md").write_text("other")
@@ -53,7 +53,7 @@ class Installers(unittest.TestCase):
                 if choice != "1":
                     expected = ["AI-NOTES.md"] + (["manual.md"] if choice == "3" else [])
                     self.assertEqual(json.loads(files[".ai/team-selection.json"])["paths"], expected)
-                    answers[2] = ""
+                    answers[3] = ""
                     result = subprocess.run(tool, input="\n".join(answers + [""]), capture_output=True,
                                             text=True, timeout=10)
                     self.assertEqual(result.returncode, 0, result.stderr)

@@ -3,9 +3,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
+
+sys.dont_write_bytecode = True
+from menu import TTY, menu
+from kit_state import VERSION, STATE, USER_FILES, digest, read_state, fetch_templates, local_only
 
 BASE = Path(__file__).resolve().parent
 SOURCE = BASE / "project"
@@ -87,18 +92,29 @@ def ask(prompt):
 
 
 def guided_setup():
-    print("AI Developer Kit | Enter q to cancel")
-    tools = {"1": "claude", "2": "codex", "3": "both"}
-    while True:
-        choice = ask("1. Choose 1 Claude Code, 2 Codex or 3 Both: ").lower()
+    print("AI Developer Kit", VERSION, "| Q to cancel")
+    action, scope = 0, "team"
+    if TTY:
+        action = menu("Start", ["Install or configure", "Update from GitHub", "Check installation", "Show installed version"])
+        if not action:
+            scope = ["team", "personal"][menu("Sharing", ["Team | share through Git", "Personal | exclude new files locally"])]
+            tool = ["claude", "codex", "both"][menu("Coding assistant", ["Claude Code", "Codex", "Both"])]
+    else:
+        sharing = ask("Sharing: 1 Team, 2 Personal [1]: ").lower()
+        if sharing not in ("", "1", "team", "2", "personal"):
+            raise ValueError("Choose team or personal.")
+        scope = "personal" if sharing in ("2", "personal") else "team"
+        tools = {"1": "claude", "2": "codex", "3": "both"}
+        choice = ask("Choose 1 Claude Code, 2 Codex or 3 Both: ").lower()
         tool = tools.get(choice, choice)
-        if tool in tools.values():
-            break
-        print("Choose 1, 2 or 3.")
+        if tool not in tools.values():
+            raise ValueError("Choose 1, 2 or 3.")
     while True:
-        folder = ask("2. Project folder (path to existing repository): ").strip("\"'")
+        folder = ask("Project folder (path to existing repository): ").strip("\"'")
         if folder and Path(folder).expanduser().is_dir():
-            return [tool, folder]
+            if action:
+                return [["--update", "--check", "--version"][action - 1], folder]
+            return [tool, folder, "--scope", scope]
         print("Enter an existing folder.")
 
 
@@ -114,6 +130,17 @@ def choose(mode, candidates):
     ordered = sorted(candidates, key=lambda name: (not candidates[name], name))
     if not ordered:
         raise ValueError("No Markdown files found. Omit the selection option to install defaults.")
+    if mode == "guided" and TTY:
+        options = ["Keep saved choices or automatic discovery", "Select individual files"]
+        if any(candidates.values()):
+            options.append("All recognized notes")
+        choice = menu("Project instructions", options)
+        if choice == 0:
+            return None
+        if choice == 1:
+            selected = menu("Choose notes", [("* " if candidates[n] else "  ") + n for n in ordered], True)
+            return sorted(ordered[i] for i in selected)
+        mode = "all"
     if mode != "all":
         print("Select trusted instructions. * marks recognized notes.")
         for i, name in enumerate(ordered, 1):
@@ -175,8 +202,11 @@ def selection(root, mode, candidates, checking):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tool", choices=["claude", "codex", "both"])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Run without arguments for guided setup. Maintenance: --update PATH [--apply], --check PATH, --version [PATH].")
+    parser.add_argument("tool", nargs="?", choices=["claude", "codex", "both"])
+    parser.add_argument("--scope", choices=["team", "personal"])
+    parser.add_argument("--update", action="store_true", help="Fetch template updates from GitHub")
+    parser.add_argument("--version", action="store_true")
     parser.add_argument("repository", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
@@ -186,9 +216,27 @@ def main():
                         help="Repeat paths, use all recognized notes or select by number")
     guided = len(sys.argv) == 1
     args = parser.parse_args(guided_setup() if guided else None)
+    if args.update and args.check:
+        parser.error("Choose update or check")
     root = args.repository.expanduser().resolve()
     if not root.is_dir() or root == SOURCE or SOURCE in root.parents:
         parser.error("Choose an existing repository outside the project template.")
+    state = read_state(root)
+    if args.version:
+        print("Installer:", VERSION)
+        if not state:
+            print("No recorded installation")
+        return 0
+    if args.update or not args.tool:
+        if not state or not (args.update or args.check):
+            parser.error("Install or configure the project first to record its version.")
+        args.tool = state["tool"]
+        args.no_hooks = not state["hooks"]
+    scope = args.scope or (state["scope"] if state else "team")
+    if state and scope != state["scope"]:
+        parser.error("Scope differs from this installation. Use a separate checkout.")
+    configure = guided and not (args.update or args.check)
+    print("Scope:", scope, "| Tool:", args.tool)
     folders = {".ai", "AGENTS.md"}
     if args.tool != "codex":
         folders.update(["CLAUDE.md", ".claude"])
@@ -198,7 +246,7 @@ def main():
     if len(modes) > 1:
         parser.error("Choose one selection mode")
     candidates = discover(root)
-    if guided:
+    if configure:
         if candidates:
             modes.append("guided")
         else:
@@ -225,12 +273,15 @@ def main():
             raise ValueError("Invalid source registration")
         validate_note(root, json.loads(entry.read_text(encoding="utf-8")))
     change = selection(root, modes[0] if modes else None, candidates, args.check)
-    if guided:
-        args.no_hooks = not confirm("4. Include the optional startup reminder hook?")
+    if configure:
+        args.no_hooks = (menu("Startup reminder", ["Skip optional hook", "Include reminder"]) == 0
+                         if TTY else not confirm("Include the optional startup reminder hook?"))
         if args.no_hooks:
             for key in (".claude/settings.json", ".codex/hooks.json"):
                 planned.pop(key, None)
         print("Preview:", args.tool, "in", root)
+    hooks = not args.no_hooks
+    version = fetch_templates(planned) if args.update else VERSION
     for name in args.instructions:
         if name in MODES:
             continue
@@ -238,6 +289,9 @@ def main():
         key = hashlib.sha256(name.encode()).hexdigest()
         planned[f".ai/team-sources/{key}.json"] = (json.dumps(name, ensure_ascii=False) + "\n").encode()
 
+    previous = state["files"] if state else {}
+    hashes = dict(previous)
+    owned = set(state.get("local", [])) if state else set()
     pending = []
     replace = set()
     review = False
@@ -251,9 +305,22 @@ def main():
             raise ValueError("Unsafe destination " + name)
         if dest.exists():
             original = dest.read_bytes()
+            if args.check and name in previous:
+                if previous[name] != digest(original):
+                    print("Local change:", name)
+                    if name not in USER_FILES:
+                        review = True
+                continue
+            if args.update and name not in USER_FILES and previous.get(name) == digest(original) and original != data:
+                print("update", name)
+                pending.append((dest, data))
+                replace.add(dest)
+                hashes[name] = digest(data)
+                continue
             if original != data:
                 if (name == ".ai/team-context.md" and modes
                         and hashlib.sha256(original).hexdigest() == RULES["previousContextSha256"]):
+                    hashes[name] = digest(data)
                     print("update stock context", name)
                     pending.append((dest, data))
                     replace.add(dest)
@@ -263,27 +330,74 @@ def main():
                 print("preserve", name)
                 if "/skills/" in name or "/agents/" in name or name == ".ai/team-context.md":
                     review = True
+            else:
+                hashes[name] = digest(data)
         else:
+            hashes[name] = digest(data)
             print("+", name)
             pending.append((dest, data))
     if review:
         print("Review preserved skills, agents or context for compatibility with .ai/team-context.md.")
-    if args.check:
-        print(len(pending), "missing files")
-        return int(bool(pending) or review)
     if change is not None:
         if (root / SELECTION).exists():
             replace.add(root / SELECTION)
         pending.append((root / SELECTION, change))
+    if scope == "personal":
+        for dest, _ in pending:
+            name = dest.relative_to(root).as_posix()
+            if dest.exists() and name not in owned:
+                raise ValueError("Personal mode cannot change existing " + name)
+            owned.add(name)
+        owned.add(STATE)
+        allowed = set(planned) | {STATE, SELECTION}
+        allowed.update(p.relative_to(SOURCE).as_posix() for p in SOURCE.rglob("*")
+                       if p.is_file() and not p.is_symlink())
+        if any(n not in allowed and not re.fullmatch(r"\.ai/team-sources/[0-9a-f]{64}\.json", n)
+               for n in owned):
+            raise ValueError("Check the personal installation with its original tools and hooks.")
+    exclusions = local_only(root, sorted(owned)) if scope == "personal" else 0
+    if exclusions:
+        print("Local Git exclusions to add:", exclusions)
+    if args.check:
+        if state and state.get("selection") and not (root / SELECTION).exists():
+            print("Missing saved selection:", SELECTION)
+            review = True
+        for name in previous:
+            if re.fullmatch(r"\.ai/team-sources/[0-9a-f]{64}\.json", name) and not (root / name).is_file():
+                print("Missing registration:", name)
+                review = True
+        if not state:
+            print("No version record. Rerun setup.")
+        print(len(pending), "missing files")
+        failed = bool(pending) or review or bool(exclusions) or not state
+        print("Needs review" if failed else "Health check passed")
+        return int(failed)
+    if state and not args.update and state["version"] != VERSION:
+        raise ValueError("Installer and project versions differ. Use Update or download a matching kit.")
+    record = {"format": "ai-kit/1", "version": version, "scope": scope,
+              "tool": args.tool, "hooks": hooks, "files": dict(sorted(hashes.items())),
+              "local": sorted(owned), "selection": bool(change or (root / SELECTION).exists())}
+    if record != state:
+        if state:
+            replace.add(root / STATE)
+        pending.append((root / STATE, (json.dumps(record, indent=2) + "\n").encode()))
+        print("record", STATE, version)
     if guided:
-        if not pending:
+        if not pending and not exclusions:
             print("No changes needed.")
             return 0
-        if not confirm(f"5. Apply {len(pending)} file changes to {root} for {args.tool}?"):
+        print("Preview:", root, scope, args.tool, "|", len(pending), "file changes")
+        if TTY:
+            ask("Review the preview above. Press Enter to continue or Q to quit: ")
+            args.apply = menu("Confirm " + scope + " setup", ["Cancel without changes", "Apply reviewed changes"]) == 1
+        else:
+            args.apply = confirm("Apply these changes?")
+        if not args.apply:
             print("Cancelled. Nothing written.")
             return 0
-        args.apply = True
     if args.apply:
+        if scope == "personal":
+            local_only(root, sorted(owned), True)
         for dest, data in pending:
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest in replace:
@@ -293,12 +407,18 @@ def main():
                 continue
             with dest.open("xb") as stream:
                 stream.write(data)
+    if args.apply:
+        print("Review git status and commit the kit through a PR." if scope == "team"
+              else "Personal files excluded locally. Do not force-add them.")
     print(len(pending), "files written" if args.apply else "file changes proposed. Use --apply to install.")
     return 0
 
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:] == ["--version"]:
+            print(VERSION)
+            sys.exit(0)
         sys.exit(main())
     except (EOFError, KeyboardInterrupt):
         sys.exit("Input interrupted.")

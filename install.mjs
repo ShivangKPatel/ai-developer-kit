@@ -1,3 +1,5 @@
+import { tty, menu } from './menu.mjs';
+import { VERSION, STATE, userFiles, digest, readState, fetchTemplates, localOnly } from './kit-state.mjs';
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -6,7 +8,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const usage = 'node install.mjs <claude|codex|both> <repository> [--apply | --check] [--instructions PATH|all|select] [--no-hooks]';
+const usage = 'node install.mjs <claude|codex|both> <repository> [--scope team|personal] [--apply | --check] [--instructions PATH|all|select] [--no-hooks]';
 const source = fileURLToPath(new URL('./project', import.meta.url));
 
 const rules = JSON.parse(fs.readFileSync(new URL('./discovery.json', import.meta.url), 'utf8'));
@@ -69,6 +71,20 @@ const compare = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
 let lines, answers;
 async function ask(prompt) {
+  if (tty) {
+    const reader = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      const text = await new Promise(resolve => {
+        reader.once('SIGINT', () => resolve('q'));
+        reader.once('close', () => resolve('q'));
+        reader.question(prompt, resolve);
+      });
+      if (text.trim().toLowerCase() === 'q') throw new Error('Cancelled. Nothing written.');
+      return text.trim();
+    } finally {
+      reader.close();
+    }
+  }
   if (!lines) {
     lines = createInterface({ input: process.stdin, terminal: false });
     answers = lines[Symbol.asyncIterator]();
@@ -88,19 +104,29 @@ async function confirm(prompt) {
 }
 
 async function guidedSetup() {
-  console.log('AI Developer Kit | Enter q to cancel');
+  console.log('AI Developer Kit', VERSION, '| Q to cancel');
+  const action = tty ? await menu('Start', ['Install or configure', 'Update from GitHub', 'Check installation', 'Show installed version']) : 0;
+  let scope = 'team';
   const tools = new Map([['1', 'claude'], ['2', 'codex'], ['3', 'both']]);
   let tool;
-  for (;;) {
+  if (tty && !action) {
+    scope = ['team', 'personal'][await menu('Sharing', ['Team | share through Git', 'Personal | exclude new files locally'])];
+    tool = ['claude', 'codex', 'both'][await menu('Coding assistant', ['Claude Code', 'Codex', 'Both'])];
+  } else if (!tty) {
+    const sharing = (await ask('Sharing: 1 Team, 2 Personal [1]: ')).toLowerCase();
+    if (!['', '1', '2', 'team', 'personal'].includes(sharing)) throw new Error('Choose team or personal.');
+    scope = ['2', 'personal'].includes(sharing) ? 'personal' : 'team';
+  }
+  if (!tty) for (;;) {
     const choice = (await ask('1. Choose 1 Claude Code, 2 Codex or 3 Both: ')).toLowerCase();
     tool = tools.get(choice) ?? choice;
     if (['claude', 'codex', 'both'].includes(tool)) break;
     console.log('Choose 1, 2 or 3.');
   }
   for (;;) {
-    const folder = (await ask('2. Project folder (path to existing repository): ')).replace(/^["']|["']$/g, '');
+    const folder = (await ask('Project folder (path to existing repository): ')).replace(/^["']|["']$/g, '');
     const target = folder === '~' || folder.startsWith('~/') ? path.join(homedir(), folder.slice(2)) : folder;
-    if (target && fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) return [tool, folder];
+    if (target && fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) return [tool, folder, scope, action];
     console.log('Enter an existing folder.');
   }
 }
@@ -109,6 +135,17 @@ async function choose(mode, candidates) {
   const ordered = [...candidates.keys()].sort((a, b) =>
     Number(candidates.get(b)) - Number(candidates.get(a)) || compare(a, b));
   if (!ordered.length) throw new Error('No Markdown files found. Omit the selection option to install defaults.');
+  if (mode === 'guided' && tty) {
+    const options = ['Keep saved choices or automatic discovery', 'Select individual files'];
+    if (ordered.some(name => candidates.get(name))) options.push('All recognized notes');
+    const choice = await menu('Project instructions', options);
+    if (!choice) return null;
+    if (choice === 1) {
+      const selected = await menu('Choose notes', ordered.map(n => (candidates.get(n) ? '* ' : '  ') + n), true);
+      return selected.map(i => ordered[i]).sort(compare);
+    }
+    mode = 'all';
+  }
   if (mode !== 'all') {
     console.log('Select trusted instructions. * marks recognized notes.');
     ordered.forEach((name, i) => console.log(i + 1, candidates.get(name) ? '*' : '-', name));
@@ -161,6 +198,9 @@ async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      scope: { type: 'string' },
+      version: { type: 'boolean' },
+      update: { type: 'boolean' },
       check: { type: 'boolean' },
       instructions: { type: 'string', multiple: true },
       apply: { type: 'boolean' },
@@ -168,10 +208,16 @@ async function main() {
       help: { type: 'boolean', short: 'h' }
     }
   });
-  if (values.help) return console.log(usage, '\nPreview by default. Use --apply to add files.');
+  if (values.help) return console.log(usage, '\nRun without arguments for guided setup. Maintenance: --update PATH [--apply], --check PATH, --version [PATH].');
   const guided = process.argv.length === 2;
-  const [tool, repo] = guided ? await guidedSetup() : positionals;
-  if ((values.apply && values.check) || (!guided && positionals.length !== 2) || !repo || !['claude', 'codex', 'both'].includes(tool))
+  if (values.version && !positionals.length) return console.log(VERSION);
+  let [tool, repo, scope, action] = guided ? await guidedSetup() : positionals;
+  if (action) values[['', 'update', 'check', 'version'][action]] = true;
+  if (!guided && positionals.length === 1 && (values.check || values.version || values.update)) {
+    repo = tool;
+    tool = undefined;
+  }
+  if ((values.apply && values.check) || (values.check && values.update) || positionals.length > 2 || !repo)
     throw new Error(usage);
   const target = repo === '~' || repo.startsWith('~/') ? path.join(homedir(), repo.slice(2)) : repo;
   const root = fs.realpathSync(target);
@@ -180,6 +226,22 @@ async function main() {
       !(rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)))
     throw new Error('Choose an existing repository outside the project template.');
 
+  const state = readState(root);
+  if (values.version) {
+    console.log('Installer:', VERSION);
+    if (!state) console.log('No recorded installation');
+    return;
+  }
+  if (values.update || !tool) {
+    if (!state || !(values.update || values.check)) throw new Error('Install or configure the project first to record its version.');
+    tool = state.tool;
+    values['no-hooks'] = !state.hooks;
+  }
+  scope = values.scope ?? (action ? state?.scope : scope) ?? state?.scope ?? 'team';
+  if (!['team', 'personal'].includes(scope) || !['claude', 'codex', 'both'].includes(tool)) throw new Error(usage);
+  if (state && scope !== state.scope) throw new Error('Scope differs from this installation. Use a separate checkout.');
+  const configure = guided && !values.update && !values.check;
+  console.log('Scope:', scope, '| Tool:', tool);
   const entries = ['.ai', 'AGENTS.md'];
   if (tool !== 'codex') entries.push('.claude', 'CLAUDE.md');
   if (tool !== 'claude') entries.push('.agents', '.codex');
@@ -188,7 +250,7 @@ async function main() {
   if (selectedModes.length > 1) throw new Error('Choose one selection mode');
   const candidates = new Map();
   discover(root, candidates);
-  if (guided) {
+  if (configure) {
     if (candidates.size) selectedModes.push('guided');
     else console.log('3. No Markdown files found. Using automatic discovery.');
   }
@@ -216,13 +278,16 @@ async function main() {
     }
   }
   const change = await selection(root, selectedModes[0], candidates, values.check);
-  if (guided) {
-    if (!await confirm('4. Include the optional startup reminder hook?')) {
+  if (configure) {
+    values['no-hooks'] = tty ? (await menu('Startup reminder', ['Skip optional hook', 'Include reminder'])) === 0
+      : !await confirm('Include the optional startup reminder hook?');
+    if (values['no-hooks']) {
       planned.delete('.claude/settings.json');
       planned.delete('.codex/hooks.json');
     }
     console.log('Preview:', tool, 'in', root);
   }
+  const version = values.update ? fetchTemplates(planned) : VERSION;
   for (const name of requests) {
     if (modes.has(name)) continue;
     validateNote(root, name);
@@ -230,6 +295,8 @@ async function main() {
     planned.set('.ai/team-sources/' + key + '.json', Buffer.from(JSON.stringify(name) + '\n'));
   }
 
+  const previous = state?.files ?? {}, hashes = { ...previous };
+  const owned = new Set(state?.local ?? []);
   const pending = [];
   let review = false;
   for (const [name, data] of planned) {
@@ -242,12 +309,32 @@ async function main() {
     const to = path.join(root, name);
     const existing = stat(to);
     if (!existing) {
+      hashes[name] = digest(data);
       pending.push({ to, data });
       console.log('+', name);
     } else if (!existing.isFile()) throw new Error('Unsafe destination ' + name);
-    else if (!data.equals(fs.readFileSync(to))) {
+    else {
+      const original = fs.readFileSync(to);
+      if (values.check && Object.hasOwn(previous, name)) {
+        if (previous[name] !== digest(original)) {
+          console.log('Local change:', name);
+          if (!userFiles.has(name)) review = true;
+        }
+        continue;
+      }
+      if (data.equals(original)) {
+        hashes[name] = digest(data);
+        continue;
+      }
+      if (values.update && !userFiles.has(name) && previous[name] === digest(original)) {
+        console.log('update', name);
+        hashes[name] = digest(data);
+        pending.push({ to, data, replace: true });
+        continue;
+      }
       if (name === '.ai/team-context.md' && selectedModes.length &&
           createHash('sha256').update(fs.readFileSync(to)).digest('hex') === rules.previousContextSha256) {
+        hashes[name] = digest(data);
         console.log('update stock context', name);
         pending.push({ to, data, replace: true });
         continue;
@@ -259,19 +346,60 @@ async function main() {
     }
   }
   if (review) console.log('Review preserved skills, agents or context for compatibility with .ai/team-context.md.');
+  if (change) pending.push({ to: path.join(root, selectionFile), data: change, replace: Boolean(stat(path.join(root, selectionFile))) });
+  if (scope === 'personal') {
+    for (const { to } of pending) {
+      const name = path.relative(root, to).split(path.sep).join('/');
+      if (stat(to) && !owned.has(name)) throw new Error('Personal mode cannot change existing ' + name);
+      owned.add(name);
+    }
+    owned.add(STATE);
+    for (const name of owned) {
+      const template = typeof name === 'string' && /^[.a-zA-Z0-9_/-]+$/.test(name)
+        && !name.split('/').includes('..') && stat(path.join(source, name))?.isFile();
+      if (!template && !planned.has(name) && ![STATE, selectionFile].includes(name) && !/^\.ai\/team-sources\/[0-9a-f]{64}\.json$/.test(name))
+        throw new Error('Check the personal installation with its original tools and hooks.');
+    }
+  }
+  const local = [...owned].sort(compare);
+  const exclusions = scope === 'personal' ? localOnly(root, local) : 0;
+  if (exclusions) console.log('Local Git exclusions to add:', exclusions);
   if (values.check) {
+    if (state?.selection && !stat(path.join(root, selectionFile))) {
+      console.log('Missing saved selection:', selectionFile);
+      review = true;
+    }
+    for (const name of Object.keys(previous)) {
+      if (/^\.ai\/team-sources\/[0-9a-f]{64}\.json$/.test(name) && !stat(path.join(root, name))?.isFile()) {
+        console.log('Missing registration:', name);
+        review = true;
+      }
+    }
+    if (!state) console.log('No version record. Rerun setup.');
     console.log(pending.length, 'missing files');
-    process.exitCode = pending.length || review ? 1 : 0;
+    process.exitCode = pending.length || review || exclusions || !state ? 1 : 0;
+    console.log(process.exitCode ? 'Needs review' : 'Health check passed');
     return;
   }
-  if (change) pending.push({ to: path.join(root, selectionFile), data: change, replace: Boolean(stat(path.join(root, selectionFile))) });
+  if (state && !values.update && state.version !== VERSION)
+    throw new Error('Installer and project versions differ. Use Update or download a matching kit.');
+  const record = { format: 'ai-kit/1', version, scope, tool, hooks: !values['no-hooks'],
+    files: Object.fromEntries(Object.keys(hashes).sort(compare).map(k => [k, hashes[k]])), local, selection: Boolean(change || stat(path.join(root, selectionFile))) };
+  if (JSON.stringify(record) !== JSON.stringify(state)) {
+    pending.push({ to: path.join(root, STATE), data: JSON.stringify(record, null, 2) + '\n', replace: Boolean(state) });
+    console.log('record', STATE, version);
+  }
   if (guided) {
-    if (!pending.length) return console.log('No changes needed.');
-    if (!await confirm('5. Apply ' + pending.length + ' file changes to ' + root + ' for ' + tool + '?'))
-      return console.log('Cancelled. Nothing written.');
-    values.apply = true;
+    if (!pending.length && !exclusions) return console.log('No changes needed.');
+    console.log('Preview:', root, scope, tool, '|', pending.length, 'file changes');
+    if (tty) {
+      await ask('Review the preview above. Press Enter to continue or Q to quit: ');
+      values.apply = await menu('Confirm ' + scope + ' setup', ['Cancel without changes', 'Apply reviewed changes']) === 1;
+    } else values.apply = await confirm('Apply these changes?');
+    if (!values.apply) return console.log('Cancelled. Nothing written.');
   }
   if (values.apply) {
+    if (scope === 'personal') localOnly(root, local, true);
     for (const { to, data, replace } of pending) {
       fs.mkdirSync(path.dirname(to), { recursive: true });
       if (replace) {
@@ -283,6 +411,8 @@ async function main() {
       } else fs.writeFileSync(to, data, { flag: 'wx' });
     }
   }
+  if (values.apply) console.log(scope === 'team' ? 'Review git status and commit the kit through a PR.'
+    : 'Personal files excluded locally. Do not force-add them.');
   console.log(pending.length, values.apply ? 'files written' : 'file changes proposed. Use --apply to install.');
 }
 try { await main(); } catch (error) {

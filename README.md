@@ -20,17 +20,53 @@ node install.mjs
 python3 install.py
 ```
 
-1. Choose **1** for Claude Code, **2** for Codex or **3** for both.
-2. Enter the path to an existing project folder.
-3. Type `all` for starred notes, enter numbers such as `1,3,5`, or press Enter to keep your saved selection or automatic discovery. If there are no Markdown files, setup skips the picker.
-4. Choose whether to include the optional startup reminder. Press Enter to skip it. Existing hooks stay in place.
-5. Check the target folder and proposed files. Type **y** to install. Press Enter to cancel or type **q** at any prompt to quit.
+### Keyboard setup
 
-Start a fresh session in the target project and [try your first workflow](#first-run). For a different selection, rerun the same installer. Changing tools adds missing files and leaves the previous tool's files in place.
+Use an interactive terminal. **↑ / ↓** move through choices, **Enter** selects, and **Q** cancels before installation. In a file list, **Space** toggles a file and **A** toggles every file on the list. Review your selections before pressing Enter.
+
+1. Choose **Install or configure**.
+2. Choose **Team** or **Personal**, then **Claude Code**, **Codex** or **Both**.
+3. Enter the path to your project folder. For Personal, use the root of an ordinary Git checkout.
+4. Keep saved choices or automatic discovery, select individual notes, or choose all recognized notes. The picker skips empty folders. A star marks a recognized filename. Selecting every listed file can also include unrelated Markdown.
+5. Choose whether to add the optional startup reminder. Existing hook settings stay untouched.
+6. Read the preview. Press Enter to open the confirmation menu, then choose **Apply reviewed changes**. The default is **Cancel without changes**.
+
+Start a fresh session in the target project and [try your first workflow](#first-run). Terminals without interactive keyboard support get text prompts. Use the commands below for maintenance or automation.
+
+### Choose who gets the files
+
+| | Team | Personal |
+| --- | --- | --- |
+| Where files live | In the target project | In this local checkout |
+| How Git treats them | Available to add and review, subject to repository ignore rules | New kit paths are added to the local Git exclude file |
+| Who receives them | Teammates after you commit, push and they pull | People using this same checkout |
+| Best for | Shared project conventions | Trying the kit before team adoption |
+
+**Team:** Review `git status --short --untracked-files=all` including dotfolders. Make sure your repository does not ignore the intended kit files. Check for private notes, credentials and local settings. Commit the reviewed files including `.ai/kit-install.json` through your normal PR process. Teammates pull once and use their own assistant accounts and local trust settings. No installer stages, commits or pushes files.
+
+**Personal:** Needs Git and a checkout with a real `.git` directory. For a brand-new folder, first run `git init` in that folder if you want it to be a Git repository. The installer uses exact paths in `.git/info/exclude`. It leaves existing project files and shared `.gitignore` alone. Local exclusions prevent ordinary staging, but do not protect secrets or prevent force-adding files. Check `git status --ignored`. Avoid switching scope in place. Use a separate clone for a different scope. On a project already set up in Team mode, use the shared setup.
+
+**Already installed an older version?** Run Install or configure once to record the current setup. Only newly added files receive Personal exclusions. Older files that have already been shared stay shared. For a clean Personal trial use a fresh checkout.
+
+### Maintenance
+
+Run the same no-argument installer. Choose **Check installation**, **Show installed version** or **Update from GitHub**. Enter your project path. These actions read the tool and scope recorded in `.ai/kit-install.json`.
+
+| Task | Node.js | Python |
+| --- | --- | --- |
+| Installer version | `node install.mjs --version` | `python3 install.py --version` |
+| Project version | `node install.mjs --version ./app` | `python3 install.py --version ./app` |
+| Health check | `node install.mjs --check ./app` | `python3 install.py --check ./app` |
+| Preview updates | `node install.mjs --update ./app` | `python3 install.py --update ./app` |
+| Apply updates | `node install.mjs --update ./app --apply` | `python3 install.py --update ./app --apply` |
+
+Replace `./app` with your project path. Health checks are local and read-only. They report missing files, invalid note references, changed managed workflows and problems with Personal exclusions. A nonzero result means review is needed. A clean check does not verify the assistant's runtime permissions.
+
+Updates use Git to fetch the latest `main` from this repository. The installer reads template data for known paths without executing downloaded code. It adds missing templates and updates managed files only when their contents still match the recorded baseline. It leaves edited files, existing project notes and hook settings alone. Review preserved differences manually. The recorded version identifies the template baseline, even when local overrides remain. For new installer code or newly introduced paths, download the latest full kit. Team maintainers should run updates on a branch and share them through a PR.
 
 ### Scripted installation
 
-For automation, choose `claude`, `codex` or `both` and supply the repository path. The first command previews changes. The second installs them. These commands include the startup reminder unless you add `--no-hooks`.
+Use `--scope team` (default for a new scripted install) or `--scope personal`. For automation, choose `claude`, `codex` or `both` and supply the repository path. The first command previews changes. The second installs them. These commands include the startup reminder unless you add `--no-hooks`.
 
 **Node.js**
 
@@ -99,22 +135,15 @@ python3 install.py both "/path/to/repository" --instructions "docs/team rules.md
 
 Repeat `--instructions` for multiple files. The kit stores only paths in `.ai/team-sources/*.json`. Register trusted, non-sensitive files that teammates can access. If a file moves, remove its old registration and register the new path. Missing custom files, unsafe links and invalid destination paths stop installation before copying.
 
-### Verify or upgrade
+### Verify the assistant sees your notes
 
-Use the same tool selection and `--no-hooks` choice as the install. Pick either command.
-
-```sh
-node install.mjs both "/path/to/repository" --check
-python3 install.py both "/path/to/repository" --check
-```
-
-The check writes nothing. It returns a nonzero exit code for missing files, broken registrations, unsafe paths or differences in skills, agents or `.ai/team-context.md`. Expected differences in user instructions and hook settings are allowed. This checks the files on disk. To confirm what the assistant actually reads, start a fresh session and ask:
+After the [health check](#maintenance), start a fresh session and ask:
 
 ```text
 /team-plan For apps/store, list the instruction files you used, one package-specific rule and the test command with its working directory. Flag conflicts. Do not edit files or run tests.
 ```
 
-Use `$team-plan` in Codex. Substitute a real package and compare the answer with the files. If upgrading from an older kit, run the installer again with `--apply`. For each preserved skill or agent flagged by `--check`, compare the local copy with [the templates](project/). To keep custom behavior, add “First follow .ai/team-context.md” to the existing procedure. Customized files continue to show up for review. Until then, explicitly ask the assistant to follow `.ai/team-context.md` before using an older skill.
+Use `$team-plan` in Codex. Substitute a real package and compare the answer with the files. If upgrading from an older kit, run the installer again with `--apply`. For each preserved skill or agent flagged by `--check`, compare the local copy with [the templates](project/). To keep custom behavior, add “First follow `.ai/team-context.md`” to the existing procedure. Customized files continue to show up for review. Until then, explicitly ask the assistant to follow `.ai/team-context.md` before using an older skill.
 
 ## Configure your project
 
