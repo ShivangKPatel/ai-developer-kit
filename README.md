@@ -50,13 +50,13 @@ In Claude Code enter `/team-plan Map the login flow and identify one missing tes
 | Review a diff | /team-review | $team-review |
 | Prepare a PR | /team-ship | $team-ship |
 
-**Read-only specialists** are optional. Explicitly ask for team-planner, team-reviewer or team-profiler with a narrow assignment. Supply a diff or benchmark report when needed. Example — “Use the team-reviewer subagent to check this attached diff for pagination regressions. Cite lines and give a reproducer.” If delegation is unavailable, run the equivalent skill in a fresh session with the same context.
+**Read-only specialists** are optional. Explicitly ask for team-planner, team-reviewer or team-profiler with a narrow assignment. Supply a diff or benchmark report when needed. Example - “Use the team-reviewer subagent to check this attached diff for pagination regressions. Cite lines and give a reproducer.” If delegation is unavailable, run the equivalent skill in a fresh session with the same context.
 
 ## Practice scenarios
 
-- **Bug fix** — “A cart containing two identical products loses both when I remove one. Reproduce with synthetic data, establish the intended quantity rule and add a regression test.” Use team-bugfix, then team-review with a fresh context. Verify quantities 0, 1 and 2.
-- **Performance** — “Listing 100 orders is slow. Compare query counts for 1, 10 and 100 orders. Profile before editing. Preserve ordering and totals.” Use team-perf. Supply traces to team-profiler. Reject any improvement that changes results.
-- **Team delivery** — “Add an optional status filter to the orders list. Preserve unfiltered results for older clients.” Use team-plan to agree on the API first. Assign backend and frontend owners separate files. Integrate once, run team-test and team-review, then team-ship. The PR draft stays local.
+- **Bug fix** - “A cart containing two identical products loses both when I remove one. Reproduce with synthetic data, establish the intended quantity rule and add a regression test.” Use team-bugfix, then team-review with a fresh context. Verify quantities 0, 1 and 2.
+- **Performance** - “Listing 100 orders is slow. Compare query counts for 1, 10 and 100 orders. Profile before editing. Preserve ordering and totals.” Use team-perf. Supply traces to team-profiler. Reject any improvement that changes results.
+- **Team delivery** - “Add an optional status filter to the orders list. Preserve unfiltered results for older clients.” Use team-plan to agree on the API first. Assign backend and frontend owners separate files. Integrate once, run team-test and team-review, then team-ship. The PR draft stays local.
 
 ## Maintain one shared workflow
 
