@@ -18,7 +18,7 @@ function discover(root, candidates, dir = '') {
   for (const item of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const name = item.name;
     const rel = dir ? dir + '/' + name : name;
-    if (item.isDirectory() && !rules.skip.includes(name)) discover(root, candidates, rel);
+    if (item.isDirectory() && rel !== ".ai/runs" && !rules.skip.includes(name)) discover(root, candidates, rel);
     if (!item.isFile()) continue;
     if (rel.toLowerCase().endsWith('.md') && rel !== '.ai/team-context.md' &&
         !['.ai/workflows/', '.ai/templates/', '.claude/skills/', '.agents/skills/', '.claude/agents/']

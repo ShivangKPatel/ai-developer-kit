@@ -25,7 +25,7 @@ def discover(root):
     candidates = {}
     for folder, dirs, files in os.walk(root, onerror=fail):
         directory = Path(folder)
-        dirs[:] = sorted(d for d in dirs if d not in RULES["skip"] and not (directory / d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if d not in RULES["skip"] and (directory / d) != root / ".ai/runs" and not (directory / d).is_symlink())
         for name in sorted(files):
             path = directory / name
             if path.is_symlink() or not path.is_file():

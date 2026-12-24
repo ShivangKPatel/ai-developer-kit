@@ -110,7 +110,7 @@ class Installers(unittest.TestCase):
                     self.assertEqual(".codex/hooks.json" in files, not flags and mode != "claude")
                     self.assertEqual(".claude/settings.json" in files, not flags and mode != "codex")
                     wrappers = [v for k, v in files.items() if "/agents/" in k or k.endswith("SKILL.md")]
-                    self.assertEqual(len(wrappers), 22 if mode == "both" else 11)
+                    self.assertEqual(len(wrappers), 34 if mode == "both" else 17)
                     for body in wrappers:
                         self.assertIn(b".ai/team-context.md", body)
                 self.assertEqual(*results)

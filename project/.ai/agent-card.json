@@ -1,0 +1,12 @@
+{
+  "name": "AI Developer Kit handoff relay",
+  "description": "Local frontend and backend text handoffs for one development run.",
+  "version": "1.1.0",
+  "supportedInterfaces": [{"url":"http://127.0.0.1","protocolBinding":"HTTP+JSON","protocolVersion":"1.0"}],
+  "capabilities": {"streaming":false,"pushNotifications":false},
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["text/plain"],
+  "securitySchemes": {"local":{"httpAuthSecurityScheme":{"scheme":"Bearer"}}},
+  "securityRequirements": [{"schemes":{"local":{"list":[]}}}],
+  "skills": [{"id":"handoff","name":"Deliver text","description":"Use run ID as contextId and metadata from, to and round. Returns a delivery receipt.","tags":["handoff"]}]
+}

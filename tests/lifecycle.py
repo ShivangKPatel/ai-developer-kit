@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as folder:
     base = Path(folder)
     source = base / "remote"
     shutil.copytree(KIT / "project", source / "project")
-    (source / "VERSION").write_text("1.1.0\n")
+    (source / "VERSION").write_text("1.2.0\n")
     change = ".ai/workflows/plan.md"
     custom = ".ai/workflows/review.md"
     for name in (change, custom, "AGENTS.md"):
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert (repo / change).read_text() == "new release\n"
             assert (repo / custom).read_text() == "edited locally"
             assert (repo / "AGENTS.md").read_text() == "custom rules"
-            assert "1.1.0" in run(tool, "--version", repo)
+            assert "1.2.0" in run(tool, "--version", repo)
             assert custom in run(tool, "--check", repo, ok=False)
             if scope == "personal":
                 assert not git(repo, "status", "--porcelain")

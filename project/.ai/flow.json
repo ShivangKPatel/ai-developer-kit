@@ -1,0 +1,8 @@
+{
+  "planning": ["team-planner"],
+  "building": ["team-frontend", "team-backend"],
+  "integration": ["team-master"],
+  "qa": ["team-qa-ui", "team-qa-api"],
+  "verification": ["team-planner"],
+  "human-review": ["human"]
+}

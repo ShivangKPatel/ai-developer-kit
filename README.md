@@ -1,6 +1,6 @@
 # AI Developer Kit
 
-Use the same eight development workflows in Claude Code and Codex. Plan a feature, reproduce a bug, measure a speedup or prepare a pull request. The kit includes three read-only agents, a PR template and an optional startup reminder.
+Use eight focused workflows or [coordinate a full-stack feature](#coordinate-a-full-stack-feature) with a master agent, independent QA and a final requirements check. Both Claude Code and Codex use the same run records.
 
 [Read the developer guide in Notion](https://www.notion.so/43f6d57e797a80a59832fc3006d6563f) · [Browse the workflows](project/.ai/workflows/) · [Preview the PR template](project/.ai/templates/pr.md)
 
@@ -84,6 +84,54 @@ python3 install.py both "/path/to/repository" --apply
 
 On Windows keep `node` or replace `python3` with `py -3`. For either installer, add `--no-hooks` to both commands unless your hook shell supports POSIX printf and quoting. The same flag works for teams that disallow hooks.
 
+## Coordinate a full-stack feature
+
+**New in 1.1.0.** Use this when multiple people or agents need to agree on an interface and verify the same feature. For a small change, pick a single skill from the [workflow list](#first-run).
+
+After installation, open a fresh session at the Git root. Choose one prompt.
+
+**Claude Code**
+
+```text
+/team-master Start orders-42. Add a status filter to orders. Delegate planning, both builders and QA to separate agents. Ask me about missing requirements before editing. Preserve the default ordering.
+```
+
+**Codex**
+
+```text
+$team-master Start orders-42. Add a status filter to orders. Delegate planning, both builders and QA to separate agents. Ask me about missing requirements before editing. Preserve the default ordering.
+```
+
+| Stage | Who acts | What unlocks the next stage |
+| --- | --- | --- |
+| Clarify | Master and planner | The developer approves observable criteria, the API contract and file ownership. |
+| Build | Frontend and backend agents | Both report readiness with checks. They exchange examples using the local A2A relay. |
+| Integrate | Master | A smoke test passes on the combined change. The runner records a fingerprint of Git-visible files. |
+| Test | UI QA and API QA | Both report independent passing evidence for the same candidate. |
+| Verify | Fresh planner session | Every approved criterion has implementation and test evidence. |
+| Review | Developer | A human reviews the change and decides whether to publish. |
+
+A failed check sends the work back for repair. A changed requirement returns it to planning. Both start a new round and invalidate earlier sign-offs. Reported evidence still needs human judgment. The runner checks ordering, coverage keys and file changes. It cannot authenticate the person behind a report or prove a test passed.
+
+### Resume from another session
+
+Use `/team-master Resume orders-42` or `$team-master Resume orders-42` in the **same checkout**. To inspect progress yourself, run one of these commands from the target project:
+
+```sh
+node .ai/team.mjs orders-42 status
+python3 .ai/team.py orders-42 status
+```
+
+The master uses native agent tools to launch specialists with role-specific summaries. The local runner does not launch model processes on its own. If delegation is unavailable, use separate assistant sessions and pass the pending packets manually. Separate contexts share working files. Assign distinct write scopes and keep one coordinator. Run records under `.ai/runs/` are local and Git-ignored even in Team mode. They do not sync across devices. Never put secrets in a task or force-add the run directory.
+
+### How A2A works
+
+The master starts one local relay during the build. The two builders use `send` and `inbox` as described in the [master runbook](project/.ai/workflows/master.md). Each sender gets a delivery receipt. The other agent checks its inbox and responds. A delivery receipt does not count as approval.
+
+The relay implements a limited [A2A 1.0 HTTP+JSON](https://a2a-protocol.org/latest/specification/) text exchange. It exposes an Agent Card at `/.well-known/agent-card.json` and handles authenticated `POST /message:send` with the run ID as context and sender, recipient and round in metadata. The CLI uses a per-listener bearer token. Keep the relay on loopback and stop it after the exchange. It is for trusted local sessions only. It does not provide remote hosting, authenticated role identities, streaming or a full A2A task service. If a host blocks local sockets, pause or agree to a manual handoff.
+
+**Upgrading from 1.0.0?** Download the current full kit first. From the extracted folder, choose **Update from GitHub** in the new installer so it knows about the new files. Use **Install or configure** for unversioned projects. Review any preserved planner customizations against the current templates. Run **Check installation** and reopen your assistant.
+
 ## Use your existing project instructions
 
 The installers **preserve your project instructions**. Run a preview first. Lines starting with `+` show new files. A `preserve` line means a local file differs and stays intact. For example, a team with its own `CLAUDE.md`, `AGENTS.md`, `.ai/project.md` or hook settings can install the skills without merging those files. Existing settings keep their current hooks. No new hook is added to an existing settings file.
@@ -156,6 +204,7 @@ In Claude Code enter `/team-plan Map the login flow and identify one missing tes
 
 | Use | Claude Code | Codex |
 | --- | --- | --- |
+| Coordinate multiple agents | /team-master | $team-master |
 | Investigate and plan | /team-plan | $team-plan |
 | Implement a feature | /team-feature | $team-feature |
 | Fix a defect | /team-bugfix | $team-bugfix |
