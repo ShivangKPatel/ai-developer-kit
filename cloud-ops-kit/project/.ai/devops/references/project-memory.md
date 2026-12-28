@@ -14,7 +14,7 @@ Run from the Git root. First inspect project evidence read-only and confirm the 
 python3 .ai/devops/ops.py setup
 ```
 
-It asks for project name, actual owner, approved provider(s), optional exact environment/account-alias/region scopes and the owner's decision reference. Review the displayed record and type yes to save. It never calls the cloud, overwrites existing memory, or invents budgets and service targets. Enter q or decline to cancel. Unconfirmed scope, budget and service targets must be resolved in discovery.
+The interactive terminal wizard uses the same highlighted menu layout as the AI Developer Kit installer: Up/Down to navigate, Space to mark approved providers, Enter to choose, Q to cancel. It shows five steps: project and owner, approved providers, environment/account/region scopes, actual owner confirmation reference, and review. Choose an exact environment or Custom; enter account/project/subscription aliases and regions as text. Read the full profile preview and select **Save owner-confirmed project memory** (cancel is the default). On non-interactive terminals it retains the numbered/text prompt and type-yes confirmation. It never calls the cloud, overwrites existing memory, or invents budgets and service targets. Enter q or decline to cancel. Unconfirmed scope, budget and service targets must be resolved in discovery.
 
 For automation, the existing non-interactive command remains available. Example below is illustrative, not an assumption about the user's account, cloud region or environment:
 

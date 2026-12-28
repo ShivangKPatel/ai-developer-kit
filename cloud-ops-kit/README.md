@@ -10,7 +10,7 @@ Requirements: Python 3.9+ and Git. Extract the kit outside your project. Run fro
 python3 install.py
 ```
 
-Choose your project folder and assistant, review the installation and configure project memory interactively. For scripted installation:
+Use Up/Down and Enter to navigate the same highlighted terminal menus as AI Developer Kit. Choose Install or configure, Upgrade stock templates, Check installation, or Configure Cloud Ops project memory. Choose the assistant and project folder. Preview, then explicitly apply reviewed changes before configuring memory. Q cancels; a non-interactive terminal retains the text prompts. The standalone version is shown with `python3 install.py --version`. For scripted installation:
 
 ```sh
 python3 install.py /path/to/your/project --tool both
@@ -57,7 +57,7 @@ The primary assistant coordinates 13 specialists: ops-business, ops-runtime, ops
 
 Cloud Ops treats the current Git checkout as the record root, not the only source. It asks the developer for exact approved application, IaC and CI/CD locations and revisions, and obtains business requirements and pricing/budget evidence from the actual responsible owners. Source records and unresolved questions block material discovery; no automatic access to other repositories. Run `python3 .ai/devops/ops.py questions <run-id>` after initializing a run. See [multi-root source discovery](project/.ai/devops/references/source-discovery.md). Existing run records without the source map must be revised or started anew; project memory stays intact.
 
-Each checkout keeps an independent Git-ignored profile at .ai/devops/memory/project.json. Confirm project, owner, cloud provider(s), environment/account/region, budget, targets, hard constraints, verified facts and architecture decisions. An AWS-only profile excludes other clouds from every alternative, including rejected alternatives; never expand scope without a new explicit owner decision. See [project memory](project/.ai/devops/references/project-memory.md) for initialization and updates. After installation, configure through the wizard:
+Each checkout keeps an independent Git-ignored profile at .ai/devops/memory/project.json. Confirm project, owner, cloud provider(s), environment/account/region, budget, targets, hard constraints, verified facts and architecture decisions. An AWS-only profile excludes other clouds from every alternative, including rejected alternatives; never expand scope without a new explicit owner decision. See [project memory](project/.ai/devops/references/project-memory.md) for initialization and updates. After installation, configure through the five-step wizard. Choose providers using Space and Enter, register exact environment scopes with arrow-key menus, enter non-secret account aliases and regions, identify the actual owner approval and review the full profile before saving. Cancel is the default. On non-interactive terminals use the numbered/text prompts and type yes to confirm:
 
 ```sh
 python3 .ai/devops/ops.py setup
