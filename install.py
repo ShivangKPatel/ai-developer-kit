@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 
 sys.dont_write_bytecode = True
@@ -32,7 +33,7 @@ def discover(root):
                 continue
             rel = path.relative_to(root).as_posix()
             if rel.lower().endswith(".md") and not rel.startswith((
-                    ".ai/workflows/", ".ai/templates/", ".claude/skills/", ".agents/skills/", ".claude/agents/"
+                    ".ai/workflows/", ".ai/templates/", ".ai/devops/", ".claude/skills/", ".agents/skills/", ".claude/agents/"
             )) and rel != ".ai/team-context.md":
                 known = (name.lower() in RULES["notes"] or rel.lower() == ".ai/project.md"
                          or rel.lower().split("/")[-2:] == ["docs", "architecture.md"])
@@ -95,7 +96,7 @@ def guided_setup():
     print("AI Developer Kit", VERSION, "| Q to cancel")
     action, scope = 0, "team"
     if TTY:
-        action = menu("Start", ["Install or configure", "Update from GitHub", "Check installation", "Show installed version"])
+        action = menu("Start", ["Install or configure", "Update from GitHub", "Check installation", "Show installed version", "Configure Cloud Ops project memory"])
         if not action:
             scope = ["team", "personal"][menu("Sharing", ["Team | share through Git", "Personal | exclude new files locally"])]
             tool = ["claude", "codex", "both"][menu("Coding assistant", ["Claude Code", "Codex", "Both"])]
@@ -113,7 +114,7 @@ def guided_setup():
         folder = ask("Project folder (path to existing repository): ").strip("\"'")
         if folder and Path(folder).expanduser().is_dir():
             if action:
-                return [["--update", "--check", "--version"][action - 1], folder]
+                return [["--update", "--check", "--version", "--setup-ops"][action - 1], folder]
             return [tool, folder, "--scope", scope]
         print("Enter an existing folder.")
 
@@ -202,11 +203,13 @@ def selection(root, mode, candidates, checking):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog="Run without arguments for guided setup. Maintenance: --update PATH [--apply], --check PATH, --version [PATH].")
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Run without arguments for guided setup. Maintenance: --update PATH [--apply], --update-local PATH [--apply], --check PATH, --version [PATH].")
     parser.add_argument("tool", nargs="?", choices=["claude", "codex", "both"])
     parser.add_argument("--scope", choices=["team", "personal"])
     parser.add_argument("--update", action="store_true", help="Fetch template updates from GitHub")
+    parser.add_argument("--update-local", action="store_true", help="Update from this reviewed local kit (no network)")
     parser.add_argument("--version", action="store_true")
+    parser.add_argument("--setup-ops", action="store_true", help="Guide project-specific Cloud Ops memory setup after installation")
     parser.add_argument("repository", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
@@ -216,26 +219,34 @@ def main():
                         help="Repeat paths, use all recognized notes or select by number")
     guided = len(sys.argv) == 1
     args = parser.parse_args(guided_setup() if guided else None)
-    if args.update and args.check:
-        parser.error("Choose update or check")
+    if sum([args.update, args.update_local, args.check]) > 1:
+        parser.error("Choose update, update-local or check")
     root = args.repository.expanduser().resolve()
     if not root.is_dir() or root == SOURCE or SOURCE in root.parents:
         parser.error("Choose an existing repository outside the project template.")
+    if args.setup_ops:
+        if args.tool or args.apply or args.check or args.update or args.update_local or args.version:
+            parser.error("Use --setup-ops PATH on its own, after installing the kit.")
+        runner = SOURCE / ".ai/devops/ops.py"
+        installed = root / ".ai/devops/ops.py"
+        if any(part.is_symlink() for part in (installed, installed.parent, installed.parent.parent)) or not installed.is_file() or installed.read_bytes() != runner.read_bytes():
+            parser.error("Install or update Cloud Ops to the reviewed kit version first.")
+        return subprocess.call([sys.executable, str(runner), "setup"], cwd=root)
     state = read_state(root)
     if args.version:
         print("Installer:", VERSION)
         if not state:
             print("No recorded installation")
         return 0
-    if args.update or not args.tool:
-        if not state or not (args.update or args.check):
+    if (args.update or args.update_local) or not args.tool:
+        if not state or not (args.update or args.update_local or args.check):
             parser.error("Install or configure the project first to record its version.")
         args.tool = state["tool"]
         args.no_hooks = not state["hooks"]
     scope = args.scope or (state["scope"] if state else "team")
     if state and scope != state["scope"]:
         parser.error("Scope differs from this installation. Use a separate checkout.")
-    configure = guided and not (args.update or args.check)
+    configure = guided and not (args.update or args.update_local or args.check)
     print("Scope:", scope, "| Tool:", args.tool)
     folders = {".ai", "AGENTS.md"}
     if args.tool != "codex":
@@ -311,13 +322,16 @@ def main():
                     if name not in USER_FILES:
                         review = True
                 continue
-            if args.update and name not in USER_FILES and previous.get(name) == digest(original) and original != data:
+            if (args.update or args.update_local) and name not in USER_FILES and previous.get(name) == digest(original) and original != data:
                 print("update", name)
                 pending.append((dest, data))
                 replace.add(dest)
                 hashes[name] = digest(data)
                 continue
             if original != data:
+                if args.update_local and (name.startswith(".ai/devops/") or name == ".ai/workflows/ops-team.md"
+                        or "/ops-" in name):
+                    raise ValueError("Customized or unrecorded Cloud Ops file; review before upgrading: " + name)
                 if (name == ".ai/team-context.md" and modes
                         and hashlib.sha256(original).hexdigest() == RULES["previousContextSha256"]):
                     hashes[name] = digest(data)
@@ -372,7 +386,7 @@ def main():
         failed = bool(pending) or review or bool(exclusions) or not state
         print("Needs review" if failed else "Health check passed")
         return int(failed)
-    if state and not args.update and state["version"] != VERSION:
+    if state and not (args.update or args.update_local) and state["version"] != VERSION:
         raise ValueError("Installer and project versions differ. Use Update or download a matching kit.")
     record = {"format": "ai-kit/1", "version": version, "scope": scope,
               "tool": args.tool, "hooks": hooks, "files": dict(sorted(hashes.items())),
