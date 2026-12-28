@@ -2,6 +2,7 @@ import { tty, menu } from './menu.mjs';
 import { VERSION, STATE, userFiles, digest, readState, fetchTemplates, localOnly } from './kit-state.mjs';
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
@@ -21,7 +22,7 @@ function discover(root, candidates, dir = '') {
     if (item.isDirectory() && rel !== ".ai/runs" && !rules.skip.includes(name)) discover(root, candidates, rel);
     if (!item.isFile()) continue;
     if (rel.toLowerCase().endsWith('.md') && rel !== '.ai/team-context.md' &&
-        !['.ai/workflows/', '.ai/templates/', '.claude/skills/', '.agents/skills/', '.claude/agents/']
+        !['.ai/workflows/', '.ai/templates/', '.ai/devops/', '.claude/skills/', '.agents/skills/', '.claude/agents/']
           .some(prefix => rel.startsWith(prefix))) {
       const known = rules.notes.includes(name.toLowerCase()) || rel.toLowerCase() === '.ai/project.md'
         || rel.toLowerCase().split('/').slice(-2).join('/') === 'docs/architecture.md';
@@ -105,7 +106,7 @@ async function confirm(prompt) {
 
 async function guidedSetup() {
   console.log('AI Developer Kit', VERSION, '| Q to cancel');
-  const action = tty ? await menu('Start', ['Install or configure', 'Update from GitHub', 'Check installation', 'Show installed version']) : 0;
+  const action = tty ? await menu('Start', ['Install or configure', 'Update from GitHub', 'Check installation', 'Show installed version', 'Configure Cloud Ops project memory']) : 0;
   let scope = 'team';
   const tools = new Map([['1', 'claude'], ['2', 'codex'], ['3', 'both']]);
   let tool;
@@ -201,6 +202,8 @@ async function main() {
       scope: { type: 'string' },
       version: { type: 'boolean' },
       update: { type: 'boolean' },
+      'update-local': { type: 'boolean' },
+      'setup-ops': { type: 'boolean' },
       check: { type: 'boolean' },
       instructions: { type: 'string', multiple: true },
       apply: { type: 'boolean' },
@@ -208,16 +211,16 @@ async function main() {
       help: { type: 'boolean', short: 'h' }
     }
   });
-  if (values.help) return console.log(usage, '\nRun without arguments for guided setup. Maintenance: --update PATH [--apply], --check PATH, --version [PATH].');
+  if (values.help) return console.log(usage, '\nRun without arguments for guided setup. Maintenance: --update PATH [--apply], --update-local PATH [--apply], --check PATH, --version [PATH].');
   const guided = process.argv.length === 2;
   if (values.version && !positionals.length) return console.log(VERSION);
   let [tool, repo, scope, action] = guided ? await guidedSetup() : positionals;
-  if (action) values[['', 'update', 'check', 'version'][action]] = true;
-  if (!guided && positionals.length === 1 && (values.check || values.version || values.update)) {
+  if (action) values[['', 'update', 'check', 'version', 'setup-ops'][action]] = true;
+  if (!guided && positionals.length === 1 && (values.check || values.version || values.update || values['update-local'] || values['setup-ops'])) {
     repo = tool;
     tool = undefined;
   }
-  if ((values.apply && values.check) || (values.check && values.update) || positionals.length > 2 || !repo)
+  if ((values.apply && values.check) || ([values.check, values.update, values['update-local']].filter(Boolean).length > 1) || positionals.length > 2 || !repo)
     throw new Error(usage);
   const target = repo === '~' || repo.startsWith('~/') ? path.join(homedir(), repo.slice(2)) : repo;
   const root = fs.realpathSync(target);
@@ -226,21 +229,35 @@ async function main() {
       !(rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)))
     throw new Error('Choose an existing repository outside the project template.');
 
+  if (values['setup-ops']) {
+    if (tool || values.apply || values.check || values.update || values['update-local'] || values.version)
+      throw new Error('Use --setup-ops PATH on its own, after installing the kit.');
+    const runner = path.join(source, '.ai/devops/ops.py');
+    const installed = path.join(root, '.ai/devops/ops.py');
+    if ([installed, path.dirname(installed), path.dirname(path.dirname(installed))].some(p => stat(p)?.isSymbolicLink())
+        || !stat(installed)?.isFile() || !fs.readFileSync(installed).equals(fs.readFileSync(runner)))
+      throw new Error('Install or update Cloud Ops to the reviewed kit version first.');
+    const result = spawnSync(process.platform === 'win32' ? 'py' : 'python3',
+      [...(process.platform === 'win32' ? ['-3'] : []), runner, 'setup'], { cwd: root, stdio: 'inherit' });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+    return;
+  }
   const state = readState(root);
   if (values.version) {
     console.log('Installer:', VERSION);
     if (!state) console.log('No recorded installation');
     return;
   }
-  if (values.update || !tool) {
-    if (!state || !(values.update || values.check)) throw new Error('Install or configure the project first to record its version.');
+  if (values.update || values['update-local'] || !tool) {
+    if (!state || !(values.update || values['update-local'] || values.check)) throw new Error('Install or configure the project first to record its version.');
     tool = state.tool;
     values['no-hooks'] = !state.hooks;
   }
   scope = values.scope ?? (action ? state?.scope : scope) ?? state?.scope ?? 'team';
   if (!['team', 'personal'].includes(scope) || !['claude', 'codex', 'both'].includes(tool)) throw new Error(usage);
   if (state && scope !== state.scope) throw new Error('Scope differs from this installation. Use a separate checkout.');
-  const configure = guided && !values.update && !values.check;
+  const configure = guided && !values.update && !values['update-local'] && !values.check;
   console.log('Scope:', scope, '| Tool:', tool);
   const entries = ['.ai', 'AGENTS.md'];
   if (tool !== 'codex') entries.push('.claude', 'CLAUDE.md');
@@ -326,12 +343,14 @@ async function main() {
         hashes[name] = digest(data);
         continue;
       }
-      if (values.update && !userFiles.has(name) && previous[name] === digest(original)) {
+      if ((values.update || values['update-local']) && !userFiles.has(name) && previous[name] === digest(original)) {
         console.log('update', name);
         hashes[name] = digest(data);
         pending.push({ to, data, replace: true });
         continue;
       }
+      if (values['update-local'] && (name.startsWith('.ai/devops/') || name === '.ai/workflows/ops-team.md' || name.includes('/ops-')))
+        throw new Error('Customized or unrecorded Cloud Ops file; review before upgrading: ' + name);
       if (name === '.ai/team-context.md' && selectedModes.length &&
           createHash('sha256').update(fs.readFileSync(to)).digest('hex') === rules.previousContextSha256) {
         hashes[name] = digest(data);
@@ -381,7 +400,7 @@ async function main() {
     console.log(process.exitCode ? 'Needs review' : 'Health check passed');
     return;
   }
-  if (state && !values.update && state.version !== VERSION)
+  if (state && !values.update && !values['update-local'] && state.version !== VERSION)
     throw new Error('Installer and project versions differ. Use Update or download a matching kit.');
   const record = { format: 'ai-kit/1', version, scope, tool, hooks: !values['no-hooks'],
     files: Object.fromEntries(Object.keys(hashes).sort(compare).map(k => [k, hashes[k]])), local, selection: Boolean(change || stat(path.join(root, selectionFile))) };

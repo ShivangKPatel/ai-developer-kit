@@ -132,6 +132,28 @@ The relay implements a limited [A2A 1.0 HTTP+JSON](https://a2a-protocol.org/late
 
 **Upgrading from 1.0.0?** Download the current full kit first. From the extracted folder, choose **Update from GitHub** in the new installer so it knows about the new files. Use **Install or configure** for unversioned projects. Review any preserved planner customizations against the current templates. Run **Check installation** and reopen your assistant.
 
+## Cloud Ops team
+
+For an independently installable distribution containing only Cloud Ops, use the [standalone Cloud Ops Kit](cloud-ops-kit/README.md). Copy that folder outside the target project and run its installer; no AI Developer Kit files are required.
+
+Cloud Ops extends the same project-context conventions to AWS, GCP, Azure and hybrid infrastructure. It is a **requirements-first decision and review workflow**, not an always-on cloud executor. It installs through the same installers and has no new hooks. For an existing recorded installation, use the reviewed local kit: `python3 install.py --update-local /path/to/project` then `python3 install.py --update-local /path/to/project --apply` (or the equivalent `node install.mjs` commands). This preserves the recorded scope, updates only unchanged stock files, and stops on customized Cloud Ops files rather than mixing versions. It does not fetch from GitHub. For fresh installations, run the matching installer in preview mode, then apply the reviewed changes. Existing customizations are preserved. Use Python 3.9+ and Git from the project root for the local Ops decision record.
+
+- Claude Code: `/ops-team Start deploy-api. Understand business requirements, budget and application execution. Compare three paths and coordinate independent Ops agents. Do not deploy.`
+- Codex: `$ops-team Start deploy-api. Understand business requirements, budget and application execution. Compare three paths and coordinate independent Ops agents. Do not deploy.`
+
+The primary session coordinates 13 named specialists: business, runtime, architecture, networking, IAM/security, infrastructure/IaC, compute/platform, release, data/recovery, observability, SRE/incident, FinOps and independent verification. Each specialist works in its own actual session. The team uses native messaging or the scoped local mailbox (mail-open, mail-send, mail-inbox, mail-log) with coordinator-relayed replies for read-only roles. See [session collaboration](project/.ai/devops/references/collaboration.md). It does not use the fixed frontend/backend relay for Ops. Roles challenge the same candidate in up to three rounds.
+
+| Gate | Output |
+| --- | --- |
+| Discovery | Owner-confirmed requirements, scope, monthly/one-time budget, service targets and code execution map |
+| Comparison | At least three materially distinct paths; hard constraint filtering and weighted performance/availability/price ranking |
+| Challenge | Scoped IAM matrix, peer questions/replies, independent reports, candidate digest and acceptance evidence |
+| Handoff | Reviewed local IaC/CI proposal if requested, rollback, checks, owner decision and separately authorized external execution |
+
+Focused skills (Claude `/`, Codex `$`): `ops-discover`, `ops-architecture`, `ops-iam`, `ops-iac`, `ops-release`, `ops-observe`, `ops-incident`, `ops-finops`, `ops-verify`. Use `ops-team` for material proposals and changes. No credential retrieval, cloud apply, deployment, IAM attachment or production mutation is provided by these skills.
+
+First initialize persistent project memory with the actual owner, approved provider(s) and environment scope. In the guided installer menu select **Configure Cloud Ops project memory** after installing; or run `python3 install.py --setup-ops /path/to/project` (also `node install.mjs --setup-ops /path/to/project`). From within the installed project, run `python3 .ai/devops/ops.py setup`. The wizard previews the profile, saves only after an explicit yes, and never overwrites an existing profile. Unconfirmed budget and service targets remain blocked until discovery. See [project memory](project/.ai/devops/references/project-memory.md). AWS-only projects compare AWS-only paths; any provider or scope expansion requires explicit owner confirmation and a memory revision. Existing runs are invalidated when the profile changes. Run `python3 .ai/devops/ops.py init deploy-api "Sanitized task" --environment <registered-environment>`, then `python3 .ai/devops/ops.py status deploy-api` from a Git root. The record is local and ignored. See [Ops master workflow](project/.ai/workflows/ops-team.md), [record format](project/.ai/devops/references/record-format.md), [least privilege](project/.ai/devops/references/least-privilege.md) and [decision method](project/.ai/devops/references/decision-method.md). The checker enforces record shape, arithmetic and stale-digest rejection; it cannot authenticate reviewers, verify actual cloud IAM or authorize execution. The external executor must independently enforce least privilege and approval. Never put secrets in a run record.
+
 ## Use your existing project instructions
 
 The installers **preserve your project instructions**. Run a preview first. Lines starting with `+` show new files. A `preserve` line means a local file differs and stays intact. For example, a team with its own `CLAUDE.md`, `AGENTS.md`, `.ai/project.md` or hook settings can install the skills without merging those files. Existing settings keep their current hooks. No new hook is added to an existing settings file.
