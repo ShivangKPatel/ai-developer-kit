@@ -1,0 +1,632 @@
+{
+  "version": "1.3.0",
+  "skills": [
+    {
+      "name": "ops-architecture",
+      "description": "Compare AWS, GCP, Azure and hybrid cloud architecture alternatives by performance, availability, cost and constraints.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "cloud",
+        "architecture"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-architecture/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-architecture/SKILL.md"
+    },
+    {
+      "name": "ops-discover",
+      "description": "Clarify business requirements, budget, constraints and trace code execution before a DevOps or cloud task.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "inventory",
+        "cloud",
+        "discovery",
+        "repositories"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-discover/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-discover/SKILL.md"
+    },
+    {
+      "name": "ops-finops",
+      "description": "Analyze cloud costs, budget, rightsizing and alternative architectural paths without sacrificing service objectives.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "billing",
+        "costs",
+        "finops",
+        "budget"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-finops/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-finops/SKILL.md"
+    },
+    {
+      "name": "ops-iac",
+      "description": "Plan infrastructure as code, networking, compute/platform resources, Terraform/OpenTofu and drift review.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "terraform",
+        "iac",
+        "pulumi"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-iac/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-iac/SKILL.md"
+    },
+    {
+      "name": "ops-iam",
+      "description": "Design or review least-privilege cloud IAM, workload identity, federation, permissions and separation of duties.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "iam",
+        "identity",
+        "permissions"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-iam/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-iam/SKILL.md"
+    },
+    {
+      "name": "ops-incident",
+      "description": "Investigate a cloud outage or degraded application with evidence, reliability and least-privilege review.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "outage",
+        "incident"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-incident/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-incident/SKILL.md"
+    },
+    {
+      "name": "ops-observe",
+      "description": "Design cloud monitoring, logs, traces, alerts, SLO and recovery evidence.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "observability",
+        "alert",
+        "metrics"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-observe/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-observe/SKILL.md"
+    },
+    {
+      "name": "ops-release",
+      "description": "Design CI/CD, container deployment, migration ordering, progressive rollout and rollback plans.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "cloud",
+        "deployment",
+        "pipeline"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-release/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-release/SKILL.md"
+    },
+    {
+      "name": "ops-team",
+      "description": "Coordinate a real requirements-first multi-agent cloud operations team across AWS, GCP, Azure or hybrid. Start or resume a cloud architecture or infrastructure decision, deployment proposal, cost optimization, reliability change or incident with independent specialists.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "cloud",
+        "aws",
+        "azure",
+        "gcp",
+        "infrastructure",
+        "terraform"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-team/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-team/SKILL.md"
+    },
+    {
+      "name": "ops-verify",
+      "description": "Independently verify cloud decision records, change artifacts, IAM, reliability and business acceptance.",
+      "version": "1.2.3",
+      "pack": "cloud-ops",
+      "keywords": [
+        "cloud",
+        "verification"
+      ],
+      "agents": [
+        "ops-team"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".agents/skills/ops-verify/SKILL.md",
+      "claudeEntrypoint": ".claude/skills/ops-verify/SKILL.md"
+    },
+    {
+      "name": "team-accessibility",
+      "pack": "frontend",
+      "description": "Check keyboard navigation and accessible UI behavior for a changed flow.",
+      "keywords": [
+        "accessibility",
+        "keyboard",
+        "focus",
+        "contrast",
+        "screen",
+        "reader",
+        "aria",
+        "dialog"
+      ],
+      "agents": [
+        "team-frontend",
+        "team-qa-ui"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/accessibility.md"
+    },
+    {
+      "name": "team-bigquery",
+      "pack": "google",
+      "description": "Investigate BigQuery query cost and runtime with scoped read-only evidence.",
+      "keywords": [
+        "bigquery",
+        "bq",
+        "slots",
+        "bytes",
+        "warehouse"
+      ],
+      "agents": [
+        "team-profiler",
+        "team-backend"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/bigquery.md"
+    },
+    {
+      "name": "team-browser",
+      "pack": "quality",
+      "description": "Run an independent browser QA pass and produce reproducible findings.",
+      "keywords": [
+        "browser",
+        "e2e",
+        "playwright",
+        "cypress",
+        "smoke",
+        "journey",
+        "visual",
+        "mobile",
+        "screenshot",
+        "regression"
+      ],
+      "agents": [
+        "team-qa-ui",
+        "team-reviewer"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/browser.md"
+    },
+    {
+      "name": "team-bugfix",
+      "description": "Reproduce a defect, isolate its cause and prove the fix with a regression check.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "bug",
+        "fix",
+        "reproduce",
+        "broken",
+        "crash",
+        "regression"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/bugfix.md"
+    },
+    {
+      "name": "team-contract",
+      "pack": "backend",
+      "description": "Agree on a versioned API contract and verify both clients and servers.",
+      "keywords": [
+        "api",
+        "endpoint",
+        "openapi",
+        "contract",
+        "schema",
+        "pagination",
+        "response",
+        "payload",
+        "rest",
+        "graphql"
+      ],
+      "agents": [
+        "team-planner",
+        "team-backend",
+        "team-frontend",
+        "team-qa-api"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/contract.md"
+    },
+    {
+      "name": "team-experiment",
+      "pack": "performance",
+      "description": "Compare optimization hypotheses against a reproducible performance budget.",
+      "keywords": [
+        "benchmark",
+        "optimize",
+        "optimisation",
+        "optimization",
+        "latency",
+        "throughput",
+        "slow",
+        "performance",
+        "memory",
+        "cpu",
+        "p95",
+        "profile"
+      ],
+      "agents": [
+        "team-profiler",
+        "team-backend",
+        "team-frontend"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/experiment.md"
+    },
+    {
+      "name": "team-feature",
+      "description": "Implement an agreed feature in small testable increments.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "feature",
+        "implement",
+        "build",
+        "add"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/feature.md"
+    },
+    {
+      "name": "team-find",
+      "description": "Find relevant installed workflows and specialist packs for a task without changing the project.",
+      "pack": "core",
+      "version": "1.0.0",
+      "agents": [
+        "team-master"
+      ],
+      "keywords": [
+        "find",
+        "discover",
+        "catalog"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/find.md"
+    },
+    {
+      "name": "team-gateway",
+      "pack": "google",
+      "description": "Check a Google Cloud API Gateway OpenAPI definition before release.",
+      "keywords": [
+        "gateway",
+        "openapi",
+        "swagger",
+        "gcloud",
+        "google"
+      ],
+      "agents": [
+        "team-backend",
+        "team-qa-api"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/gateway.md"
+    },
+    {
+      "name": "team-master",
+      "description": "Coordinate an explicitly requested multi-agent full-stack feature from clarifying requirements through independent QA and final verification. Start or resume by run ID.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "orchestrate",
+        "coordinate",
+        "full-stack",
+        "multi-agent"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/master.md"
+    },
+    {
+      "name": "team-migration",
+      "pack": "database",
+      "description": "Plan compatible schema changes and a recovery rehearsal.",
+      "keywords": [
+        "migration",
+        "backfill",
+        "schema",
+        "column",
+        "rollout",
+        "rollback",
+        "database"
+      ],
+      "agents": [
+        "team-backend",
+        "team-planner",
+        "team-qa-api"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/migration.md"
+    },
+    {
+      "name": "team-perf",
+      "description": "Profile a slow path and validate a performance change against a repeatable baseline.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "optimize",
+        "optimization",
+        "optimise",
+        "performance",
+        "profile",
+        "profiling",
+        "latency",
+        "slow",
+        "speed"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/perf.md"
+    },
+    {
+      "name": "team-plan",
+      "description": "Explore a repository and plan a feature or cross-package change before editing.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "plan",
+        "planning",
+        "design",
+        "requirements",
+        "clarify",
+        "architecture"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/plan.md"
+    },
+    {
+      "name": "team-query",
+      "pack": "database",
+      "description": "Diagnose SQL, PostgreSQL or Prisma query latency using comparable evidence.",
+      "keywords": [
+        "postgres",
+        "postgresql",
+        "prisma",
+        "sql",
+        "query",
+        "queries",
+        "index",
+        "database",
+        "n+1",
+        "orm",
+        "mysql"
+      ],
+      "agents": [
+        "team-backend",
+        "team-profiler"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/query.md"
+    },
+    {
+      "name": "team-refactor",
+      "description": "Simplify code while preserving existing behavior and interfaces.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "refactor",
+        "simplify",
+        "cleanup",
+        "restructure"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/refactor.md"
+    },
+    {
+      "name": "team-release",
+      "pack": "delivery",
+      "description": "Assess release readiness, recovery and monitoring without deploying.",
+      "keywords": [
+        "release",
+        "ship",
+        "deploy",
+        "deployment",
+        "rollout",
+        "rollback",
+        "ci",
+        "pipeline",
+        "canary"
+      ],
+      "agents": [
+        "team-master",
+        "team-reviewer"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/release.md"
+    },
+    {
+      "name": "team-reliability",
+      "pack": "backend",
+      "description": "Validate retries, timeouts and idempotency for a service boundary.",
+      "keywords": [
+        "retry",
+        "retries",
+        "idempotency",
+        "timeout",
+        "webhook",
+        "queue",
+        "worker",
+        "duplicate"
+      ],
+      "agents": [
+        "team-backend",
+        "team-qa-api"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/reliability.md"
+    },
+    {
+      "name": "team-render",
+      "pack": "frontend",
+      "description": "Trace React or Next.js rendering slowness and validate a targeted change.",
+      "keywords": [
+        "react",
+        "next",
+        "nextjs",
+        "render",
+        "rerender",
+        "hydration",
+        "bundle",
+        "component"
+      ],
+      "agents": [
+        "team-frontend",
+        "team-profiler"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/render.md"
+    },
+    {
+      "name": "team-retro",
+      "pack": "delivery",
+      "description": "Turn an escaped regression or noisy review into a repeatable evaluation.",
+      "keywords": [
+        "retrospective",
+        "retro",
+        "incident",
+        "lessons",
+        "evaluation",
+        "noise",
+        "review",
+        "false",
+        "positive"
+      ],
+      "agents": [
+        "team-reviewer",
+        "team-planner"
+      ],
+      "version": "1.0.0",
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/retro.md"
+    },
+    {
+      "name": "team-review",
+      "description": "Review a diff for actionable regressions without editing files.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "review",
+        "diff",
+        "pull",
+        "request",
+        "pr"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/review.md"
+    },
+    {
+      "name": "team-ship",
+      "description": "Prepare a PR handoff and release readiness assessment without publishing or deploying.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "ship",
+        "release",
+        "handoff",
+        "readiness"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/ship.md"
+    },
+    {
+      "name": "team-test",
+      "description": "Design and run focused tests for changed behavior and missing coverage.",
+      "version": "1.3.0",
+      "pack": "core",
+      "keywords": [
+        "test",
+        "tests",
+        "testing",
+        "coverage",
+        "unit",
+        "integration"
+      ],
+      "agents": [
+        "team-master"
+      ],
+      "publisher": "ai-developer-kit",
+      "entrypoint": ".ai/workflows/test.md"
+    }
+  ]
+}

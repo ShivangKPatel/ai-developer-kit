@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { tty, menu } from './menu.mjs';
 import { VERSION, STATE, userFiles, digest, readState, fetchTemplates, localOnly } from './kit-state.mjs';
 import { createInterface } from 'node:readline';
@@ -9,17 +10,17 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const usage = 'node install.mjs <claude|codex|both> <repository> [--scope team|personal] [--apply | --check] [--instructions PATH|all|select] [--no-hooks]';
+const usage = 'node install.mjs <claude|codex|both> <repository> [--packs recommended|all|LIST] [--scope team|personal] [--apply | --check] [--instructions PATH|all|select] [--no-hooks]';
 const source = fileURLToPath(new URL('./project', import.meta.url));
 
 const rules = JSON.parse(fs.readFileSync(new URL('./discovery.json', import.meta.url), 'utf8'));
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
-function discover(root, candidates, dir = '') {
+function discover(root, candidates, signals, dir = '') {
   for (const item of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const name = item.name;
     const rel = dir ? dir + '/' + name : name;
-    if (item.isDirectory() && rel !== ".ai/runs" && !rules.skip.includes(name)) discover(root, candidates, rel);
+    if (item.isDirectory() && rel !== ".ai/runs" && !rules.skip.includes(name)) discover(root, candidates, signals, rel);
     if (!item.isFile()) continue;
     if (rel.toLowerCase().endsWith('.md') && rel !== '.ai/team-context.md' &&
         !['.ai/workflows/', '.ai/templates/', '.ai/devops/', '.claude/skills/', '.agents/skills/', '.claude/agents/']
@@ -31,6 +32,9 @@ function discover(root, candidates, dir = '') {
       candidates.set(rel, known);
       if (known) console.log('notes', rel);
     }
+    signals.add(name);
+    if (['requirements.txt','pyproject.toml'].includes(name) && fs.statSync(path.join(root,rel)).size <= 2000000)
+      for (const word of fs.readFileSync(path.join(root,rel),'utf8').toLowerCase().match(/[a-z][a-z0-9_-]*/g) ?? []) signals.add(word);
     if (Object.hasOwn(rules.markers, name)) console.log('hint', rel, rules.markers[name]);
     const file = path.join(root, rel);
     if (name !== 'package.json' || fs.statSync(file).size > 2000000) continue;
@@ -44,6 +48,7 @@ function discover(root, candidates, dir = '') {
     }
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) continue;
     const deps = { ...manifest.dependencies, ...manifest.devDependencies };
+    Object.keys(deps).forEach(key => signals.add(key));
     console.log('hint', rel, 'Node.js', ...rules.packages.filter(p => Object.hasOwn(deps, p)).sort());
     for (const key of Object.keys(manifest.scripts ?? {}).sort()) {
       if (/^(check|lint|build|typecheck)$|^test(:|$)/.test(key))
@@ -195,10 +200,49 @@ async function selection(root, mode, candidates, checking) {
   return JSON.stringify({ format: 'ai-developer-kit/v1', paths }, null, 2) + '\n';
 }
 
+async function selectPacks(values, state, configure, signals) {
+  const catalog = name => JSON.parse(fs.readFileSync(path.join(source, '.ai/catalog', name), 'utf8'));
+  const packs = catalog('packs.json'), skills = catalog('index.json').skills;
+  const recommended = Object.keys(packs).filter(n => n === 'core' ||
+    [...packs[n].files, ...packs[n].packages].some(key => signals.has(key))).sort();
+  console.log('Recommended packs:', recommended.join(', '));
+  const saved = state?.packs ?? [];
+  let requested = values.packs ?? (saved.length ? 'saved' : 'all');
+  if (configure && tty) {
+    const choices = ['Recommended | ' + recommended.join(', '), 'Choose packs', 'All packs', 'Core only'];
+    if (saved.length) choices.unshift('Keep installed packs');
+    const index = await menu('Skill packs', choices) - Number(saved.length > 0);
+    requested = index < 0 ? 'saved' : ['recommended', 'custom', 'all', 'core'][index];
+    if (requested === 'custom') {
+      const names = Object.keys(packs).sort();
+      const picks = await menu('Add packs | core always included',
+        names.map(n => (recommended.includes(n) ? '* ' : '  ') + n), true);
+      requested = picks.map(i => names[i]).join(',');
+    }
+  }
+  const selected = new Set(['core', ...saved]);
+  if (state && !saved.length) selected.add('cloud-ops');
+  const extra = requested === 'all' ? Object.keys(packs) : requested === 'recommended' ?
+    recommended : requested === 'saved' ? [] : requested.split(',');
+  extra.forEach(n => selected.add(n));
+  if ([...selected].some(n => !Object.hasOwn(packs,n)))
+    throw new Error('Unknown pack. Choose from ' + Object.keys(packs).join(', '));
+  console.log('Selected packs:', [...selected].sort().join(', '));
+  const excluded = new Set(skills.filter(s => !selected.has(s.pack)).map(s => s.name));
+  function include(name) {
+    if (!selected.has('cloud-ops') && (name.startsWith('.ai/devops/') || name.includes('/ops-'))) return false;
+    if (name.includes('/skills/')) return !excluded.has(name.split('/skills/')[1].split('/')[0]);
+    if (name.startsWith('.ai/workflows/')) return !excluded.has('team-' + path.basename(name, '.md'));
+    return true;
+  }
+  return { packs:[...selected].sort(), recommended, include };
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      packs: { type: 'string' },
       scope: { type: 'string' },
       version: { type: 'boolean' },
       update: { type: 'boolean' },
@@ -266,7 +310,9 @@ async function main() {
   const selectedModes = requests.filter(item => modes.has(item));
   if (selectedModes.length > 1) throw new Error('Choose one selection mode');
   const candidates = new Map();
-  discover(root, candidates);
+  const signals = new Set();
+  discover(root, candidates, signals);
+  const {packs, recommended, include} = await selectPacks(values, state, configure, signals);
   if (configure) {
     if (candidates.size) selectedModes.push('guided');
     else console.log('3. No Markdown files found. Using automatic discovery.');
@@ -280,9 +326,13 @@ async function main() {
     if (input.isSymbolicLink()) throw new Error('Unexpected template link ' + name);
     if (input.isDirectory()) {
       for (const child of fs.readdirSync(from).sort()) collect(name + '/' + child);
-    } else if (input.isFile()) planned.set(name, fs.readFileSync(from));
+    } else if (input.isFile() && include(name)) planned.set(name, fs.readFileSync(from));
   }
   for (const entry of entries.sort()) collect(entry);
+  // npm omits .gitignore files. Keep runs and project memory private in packaged installs.
+  const ignored = {'.ai/runs/.gitignore': '/*/\n', '.ai/devops/memory/.gitignore': '/*.json\n/.case-*\n'};
+  for (const [name, text] of Object.entries(ignored))
+    if (include(name) && !planned.has(name)) planned.set(name, Buffer.from(text));
 
   const registry = path.join(root, '.ai/team-sources');
   if (stat(path.join(root, '.ai'))?.isSymbolicLink() || stat(registry)?.isSymbolicLink())
@@ -403,7 +453,7 @@ async function main() {
   if (state && !values.update && !values['update-local'] && state.version !== VERSION)
     throw new Error('Installer and project versions differ. Use Update or download a matching kit.');
   const record = { format: 'ai-kit/1', version, scope, tool, hooks: !values['no-hooks'],
-    files: Object.fromEntries(Object.keys(hashes).sort(compare).map(k => [k, hashes[k]])), local, selection: Boolean(change || stat(path.join(root, selectionFile))) };
+    files: Object.fromEntries(Object.keys(hashes).sort(compare).map(k => [k, hashes[k]])), packs, recommended, local, selection: Boolean(change || stat(path.join(root, selectionFile))) };
   if (JSON.stringify(record) !== JSON.stringify(state)) {
     pending.push({ to: path.join(root, STATE), data: JSON.stringify(record, null, 2) + '\n', replace: Boolean(state) });
     console.log('record', STATE, version);

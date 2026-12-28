@@ -1,0 +1,8 @@
+{
+  "name": "engineering-checks",
+  "version": "1.3.0",
+  "description": "Independent engineering checks for UI, APIs, SQL, performance, QA, Google Cloud and releases.",
+  "author": {
+    "name": "ShivangKPatel"
+  }
+}

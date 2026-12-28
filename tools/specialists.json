@@ -1,0 +1,252 @@
+[
+  {
+    "name": "team-render",
+    "pack": "frontend",
+    "description": "Trace React or Next.js rendering slowness and validate a targeted change.",
+    "keywords": [
+      "react",
+      "next",
+      "nextjs",
+      "render",
+      "rerender",
+      "hydration",
+      "bundle",
+      "component"
+    ],
+    "agents": [
+      "team-frontend",
+      "team-profiler"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-accessibility",
+    "pack": "frontend",
+    "description": "Check keyboard navigation and accessible UI behavior for a changed flow.",
+    "keywords": [
+      "accessibility",
+      "keyboard",
+      "focus",
+      "contrast",
+      "screen",
+      "reader",
+      "aria",
+      "dialog"
+    ],
+    "agents": [
+      "team-frontend",
+      "team-qa-ui"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-contract",
+    "pack": "backend",
+    "description": "Agree on a versioned API contract and verify both clients and servers.",
+    "keywords": [
+      "api",
+      "endpoint",
+      "openapi",
+      "contract",
+      "schema",
+      "pagination",
+      "response",
+      "payload",
+      "rest",
+      "graphql"
+    ],
+    "agents": [
+      "team-planner",
+      "team-backend",
+      "team-frontend",
+      "team-qa-api"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-reliability",
+    "pack": "backend",
+    "description": "Validate retries, timeouts and idempotency for a service boundary.",
+    "keywords": [
+      "retry",
+      "retries",
+      "idempotency",
+      "timeout",
+      "webhook",
+      "queue",
+      "worker",
+      "duplicate"
+    ],
+    "agents": [
+      "team-backend",
+      "team-qa-api"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-query",
+    "pack": "database",
+    "description": "Diagnose SQL, PostgreSQL or Prisma query latency using comparable evidence.",
+    "keywords": [
+      "postgres",
+      "postgresql",
+      "prisma",
+      "sql",
+      "query",
+      "queries",
+      "index",
+      "database",
+      "n+1",
+      "orm",
+      "mysql"
+    ],
+    "agents": [
+      "team-backend",
+      "team-profiler"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-migration",
+    "pack": "database",
+    "description": "Plan compatible schema changes and a recovery rehearsal.",
+    "keywords": [
+      "migration",
+      "backfill",
+      "schema",
+      "column",
+      "rollout",
+      "rollback",
+      "database"
+    ],
+    "agents": [
+      "team-backend",
+      "team-planner",
+      "team-qa-api"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-experiment",
+    "pack": "performance",
+    "description": "Compare optimization hypotheses against a reproducible performance budget.",
+    "keywords": [
+      "benchmark",
+      "optimize",
+      "optimisation",
+      "optimization",
+      "latency",
+      "throughput",
+      "slow",
+      "performance",
+      "memory",
+      "cpu",
+      "p95",
+      "profile"
+    ],
+    "agents": [
+      "team-profiler",
+      "team-backend",
+      "team-frontend"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-browser",
+    "pack": "quality",
+    "description": "Run an independent browser QA pass and produce reproducible findings.",
+    "keywords": [
+      "browser",
+      "e2e",
+      "playwright",
+      "cypress",
+      "smoke",
+      "journey",
+      "visual",
+      "mobile",
+      "screenshot",
+      "regression"
+    ],
+    "agents": [
+      "team-qa-ui",
+      "team-reviewer"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-release",
+    "pack": "delivery",
+    "description": "Assess release readiness, recovery and monitoring without deploying.",
+    "keywords": [
+      "release",
+      "ship",
+      "deploy",
+      "deployment",
+      "rollout",
+      "rollback",
+      "ci",
+      "pipeline",
+      "canary"
+    ],
+    "agents": [
+      "team-master",
+      "team-reviewer"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-retro",
+    "pack": "delivery",
+    "description": "Turn an escaped regression or noisy review into a repeatable evaluation.",
+    "keywords": [
+      "retrospective",
+      "retro",
+      "incident",
+      "lessons",
+      "evaluation",
+      "noise",
+      "review",
+      "false",
+      "positive"
+    ],
+    "agents": [
+      "team-reviewer",
+      "team-planner"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-bigquery",
+    "pack": "google",
+    "description": "Investigate BigQuery query cost and runtime with scoped read-only evidence.",
+    "keywords": [
+      "bigquery",
+      "bq",
+      "slots",
+      "bytes",
+      "warehouse"
+    ],
+    "agents": [
+      "team-profiler",
+      "team-backend"
+    ],
+    "version": "1.0.0"
+  },
+  {
+    "name": "team-gateway",
+    "pack": "google",
+    "description": "Check a Google Cloud API Gateway OpenAPI definition before release.",
+    "keywords": [
+      "gateway",
+      "openapi",
+      "swagger",
+      "gcloud",
+      "google"
+    ],
+    "agents": [
+      "team-backend",
+      "team-qa-api"
+    ],
+    "version": "1.0.0"
+  }
+]

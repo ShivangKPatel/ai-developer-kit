@@ -18,7 +18,7 @@ SOURCE = BASE / "project"
 RULES = json.loads((BASE / "discovery.json").read_text(encoding="utf-8"))
 
 
-def discover(root):
+def discover(root, signals):
     """Report paths and hints only. Never run repository scripts."""
     def fail(error):
         raise error
@@ -42,6 +42,9 @@ def discover(root):
                 candidates[rel] = known
                 if known:
                     print("notes", rel)
+            signals.add(name)
+            if name in ("requirements.txt", "pyproject.toml") and path.stat().st_size <= 2_000_000:
+                signals.update(re.findall(r"[a-z][a-z0-9_-]*", path.read_text(errors="replace").lower()))
             if name in RULES["markers"]:
                 print("hint", rel, RULES["markers"][name])
             if name != "package.json" or path.stat().st_size > 2_000_000:
@@ -57,6 +60,7 @@ def discover(root):
             for field in ("dependencies", "devDependencies"):
                 if isinstance(manifest.get(field), dict):
                     deps.update(manifest[field])
+            signals.update(deps)
             print("hint", rel, "Node.js", *sorted(deps.intersection(RULES["packages"])))
             scripts = manifest.get("scripts")
             if isinstance(scripts, dict):
@@ -202,9 +206,57 @@ def selection(root, mode, candidates, checking):
     return (json.dumps(result, indent=2, ensure_ascii=False) + "\n").encode()
 
 
+def select_packs(args, state, configure, signals):
+    catalog = SOURCE / ".ai/catalog"
+    packs = json.loads((catalog / "packs.json").read_text())
+    skills = json.loads((catalog / "index.json").read_text())["skills"]
+    recommended = sorted({"core"} | {name for name, spec in packs.items()
+                          if signals.intersection(spec["files"] + spec["packages"])})
+    print("Recommended packs:", ", ".join(recommended))
+    saved = (state or {}).get("packs", [])
+    requested = args.packs or ("saved" if saved else "all")
+    if configure and TTY:
+        choices = ["Recommended | " + ", ".join(recommended), "Choose packs", "All packs", "Core only"]
+        if saved:
+            choices.insert(0, "Keep installed packs")
+        index = menu("Skill packs", choices)
+        if saved:
+            index -= 1
+        requested = ["recommended", "custom", "all", "core", "saved"][index]
+        if requested == "custom":
+            names = sorted(packs)
+            picks = menu("Add packs | core always included", [
+                ("* " if n in recommended else "  ") + n for n in names], True)
+            requested = ",".join(names[i] for i in picks)
+    selected = {"core", *saved}
+    if state and not saved:
+        selected.add("cloud-ops")
+    if requested == "all":
+        selected.update(packs)
+    elif requested == "recommended":
+        selected.update(recommended)
+    elif requested != "saved":
+        selected.update(requested.split(","))
+    if selected.difference(packs):
+        raise ValueError("Unknown pack. Choose from " + ", ".join(packs))
+    print("Selected packs:", ", ".join(sorted(selected)))
+    excluded = {item["name"] for item in skills if item["pack"] not in selected}
+
+    def include(name):
+        if "cloud-ops" not in selected and (name.startswith(".ai/devops/") or "/ops-" in name):
+            return False
+        if "/skills/" in name:
+            return name.split("/skills/")[1].split("/")[0] not in excluded
+        if name.startswith(".ai/workflows/"):
+            return "team-" + Path(name).stem not in excluded
+        return True
+    return sorted(selected), recommended, include
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog="Run without arguments for guided setup. Maintenance: --update PATH [--apply], --update-local PATH [--apply], --check PATH, --version [PATH].")
     parser.add_argument("tool", nargs="?", choices=["claude", "codex", "both"])
+    parser.add_argument("--packs", help="all, recommended, core or comma-separated packs")
     parser.add_argument("--scope", choices=["team", "personal"])
     parser.add_argument("--update", action="store_true", help="Fetch template updates from GitHub")
     parser.add_argument("--update-local", action="store_true", help="Update from this reviewed local kit (no network)")
@@ -256,7 +308,9 @@ def main():
     modes = [item for item in args.instructions if item in MODES]
     if len(modes) > 1:
         parser.error("Choose one selection mode")
-    candidates = discover(root)
+    signals = set()
+    candidates = discover(root, signals)
+    packs, recommended, include = select_packs(args, state, configure, signals)
     if configure:
         if candidates:
             modes.append("guided")
@@ -273,7 +327,8 @@ def main():
             continue
         if args.no_hooks and rel.as_posix() in (".claude/settings.json", ".codex/hooks.json"):
             continue
-        planned[rel.as_posix()] = path.read_bytes()
+        if include(rel.as_posix()):
+            planned[rel.as_posix()] = path.read_bytes()
 
     registry = root / ".ai/team-sources"
     if ((root / ".ai").is_symlink() or registry.is_symlink()
@@ -390,6 +445,7 @@ def main():
         raise ValueError("Installer and project versions differ. Use Update or download a matching kit.")
     record = {"format": "ai-kit/1", "version": version, "scope": scope,
               "tool": args.tool, "hooks": hooks, "files": dict(sorted(hashes.items())),
+              "packs": packs, "recommended": recommended,
               "local": sorted(owned), "selection": bool(change or (root / SELECTION).exists())}
     if record != state:
         if state:

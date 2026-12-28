@@ -1,10 +1,56 @@
 # AI Developer Kit
 
-Use eight focused workflows or [coordinate a full-stack feature](#coordinate-a-full-stack-feature) with a master agent, independent QA and a final requirements check. Both Claude Code and Codex use the same run records.
+Find the right engineering checks for your project, coordinate a full-stack feature and review the result in Claude Code or Codex. Pick from 32 skills across nine packs.
 
-[Read the developer guide in Notion](https://www.notion.so/43f6d57e797a80a59832fc3006d6563f) · [Browse the workflows](project/.ai/workflows/) · [Preview the PR template](project/.ai/templates/pr.md)
+[Quick start](#install-in-a-repository) · [Skill guide](docs/skill-guide.md) · [Multi-agent workflow](#coordinate-a-full-stack-feature) · [Cloud Ops](#cloud-ops-team) · [Notion](https://www.notion.so/43f6d57e797a80a59832fc3006d6563f)
 
-The Notion guide may require access. All setup instructions are included below.
+**Try it after installation**
+
+```text
+/team-find Diagnose slow PostgreSQL queries on a Next.js orders page.
+```
+
+Use `$team-find` for Codex. The finder ranks matches locally and shows what is installed. It makes no network requests during search.
+
+## Discover and install skills
+
+The master consults the same catalog before dispatching specialists. For the example above, use `team-query` for database evidence and `team-render` to check the browser. Use `team-experiment` to compare the proposed fix against a baseline. A missing pack stays a suggestion until you choose to install it.
+
+[Read the developer guide and worked example](docs/skill-guide.md) · [Browse the catalog](project/.ai/catalog/index.json) · [Review external source pins](project/.ai/catalog/sources.json)
+
+**Version 1.3.0** combines a local catalog, repeatable performance experiments and independent QA and release checks. The procedures are original. Optional upstream references are pinned for read-only review. See [sources and trust](docs/skill-guide.md#external-references-and-trust).
+
+| Installation | What you get |
+| --- | --- |
+| Full kit | Native skills, project instructions, agents, run records, optional hooks and selected packs |
+| Engineering Checks plugin | Twelve standalone specialist checklists without project setup or orchestration |
+| [Standalone Cloud Ops](cloud-ops-kit/README.md) | The existing separate Cloud Ops installer |
+
+### Quick install with npx
+
+With Node.js 20+, npm and Git, run the installer directly from the GitHub repository. Review the repository or pin a reviewed commit before running it. This command uses GitHub and does not require an npm registry release.
+
+```sh
+npx github:ShivangKPatel/ai-developer-kit
+```
+
+### Optional plugin
+
+Choose one marketplace if you only need the 12 standalone checklists. Avoid installing duplicates alongside the full kit. The plugin does not include the master, A2A relay or Cloud Ops.
+
+**Claude Code**
+```sh
+claude plugin marketplace add ShivangKPatel/ai-developer-kit
+claude plugin install engineering-checks@ai-developer-kit
+```
+
+**Codex**
+```sh
+codex plugin marketplace add ShivangKPatel/ai-developer-kit
+codex plugin add engineering-checks@ai-developer-kit
+```
+
+The plugin also includes a small read-only MCP stdio tool, `engineering_check`. The Claude plugin configuration points to it. For a manually configured client run `node /absolute/path/to/plugins/engineering-checks/server.mjs`. It returns one bundled checklist by name and accepts no arbitrary file paths. No cloud credentials or network connections are needed.
 
 ## Install in a repository
 
@@ -27,9 +73,10 @@ Use an interactive terminal. **↑ / ↓** move through choices, **Enter** selec
 1. Choose **Install or configure**.
 2. Choose **Team** or **Personal**, then **Claude Code**, **Codex** or **Both**.
 3. Enter the path to your project folder. For Personal, use the root of an ordinary Git checkout.
-4. Keep saved choices or automatic discovery, select individual notes, or choose all recognized notes. The picker skips empty folders. A star marks a recognized filename. Selecting every listed file can also include unrelated Markdown.
-5. Choose whether to add the optional startup reminder. Existing hook settings stay untouched.
-6. Read the preview. Press Enter to open the confirmation menu, then choose **Apply reviewed changes**. The default is **Cancel without changes**.
+4. Choose recommended packs, individual packs, all packs or core only. A star marks a recommendation based on project files and dependencies. Core is always included.
+5. Keep saved choices or automatic discovery, select individual notes, or choose all recognized notes. The picker skips empty folders. A star marks a recognized filename. Selecting every listed file can also include unrelated Markdown.
+6. Choose whether to add the optional startup reminder. Existing hook settings stay untouched.
+7. Read the preview. Press Enter to open the confirmation menu, then choose **Apply reviewed changes**. The default is **Cancel without changes**.
 
 Start a fresh session in the target project and [try your first workflow](#first-run). Terminals without interactive keyboard support get text prompts. Use the commands below for maintenance or automation.
 
@@ -66,6 +113,15 @@ Updates use Git to fetch the latest `main` from this repository. The installer r
 
 ### Scripted installation
 
+Fresh scripted installs include all packs by default. Use `--packs recommended`, `--packs core` or a comma-separated list. Saved packs carry forward through updates. Additional selections never delete existing packs.
+
+```sh
+node install.mjs both ./app --packs recommended --apply
+python3 install.py both ./app --packs frontend,database,performance,quality --apply
+```
+
+For projects with a version record, download the current full kit and preview `node install.mjs --update-local ./app` or `python3 install.py --update-local ./app`. Repeat with `--apply` after review. Run the wizard again to add specific packs and verify with `--check ./app`. For unversioned projects use Install or configure.
+
 Use `--scope team` (default for a new scripted install) or `--scope personal`. For automation, choose `claude`, `codex` or `both` and supply the repository path. The first command previews changes. The second installs them. These commands include the startup reminder unless you add `--no-hooks`.
 
 **Node.js**
@@ -86,7 +142,7 @@ On Windows keep `node` or replace `python3` with `py -3`. For either installer, 
 
 ## Coordinate a full-stack feature
 
-**New in 1.1.0.** Use this when multiple people or agents need to agree on an interface and verify the same feature. For a small change, pick a single skill from the [workflow list](#first-run).
+Use this when multiple people or agents need to agree on an interface and verify the same feature. For a small change, pick a single skill from the [workflow list](#first-run).
 
 After installation, open a fresh session at the Git root. Choose one prompt.
 
@@ -130,9 +186,11 @@ The master starts one local relay during the build. The two builders use `send` 
 
 The relay implements a limited [A2A 1.0 HTTP+JSON](https://a2a-protocol.org/latest/specification/) text exchange. It exposes an Agent Card at `/.well-known/agent-card.json` and handles authenticated `POST /message:send` with the run ID as context and sender, recipient and round in metadata. The CLI uses a per-listener bearer token. Keep the relay on loopback and stop it after the exchange. It is for trusted local sessions only. It does not provide remote hosting, authenticated role identities, streaming or a full A2A task service. If a host blocks local sockets, pause or agree to a manual handoff.
 
-**Upgrading from 1.0.0?** Download the current full kit first. From the extracted folder, choose **Update from GitHub** in the new installer so it knows about the new files. Use **Install or configure** for unversioned projects. Review any preserved planner customizations against the current templates. Run **Check installation** and reopen your assistant.
+**Upgrading an earlier version?** Download the current full kit first. From the extracted folder, choose **Update from GitHub** in the new installer so it knows about the new files. Use **Install or configure** for unversioned projects. Review any preserved planner customizations against the current templates. Run **Check installation** and reopen your assistant.
 
 ## Cloud Ops team
+
+Select the **cloud-ops** pack in guided setup to include this workflow.
 
 ### Application and infrastructure in different locations
 
@@ -230,6 +288,7 @@ In Claude Code enter `/team-plan Map the login flow and identify one missing tes
 
 | Use | Claude Code | Codex |
 | --- | --- | --- |
+| Find matching skills | /team-find | $team-find |
 | Coordinate multiple agents | /team-master | $team-master |
 | Investigate and plan | /team-plan | $team-plan |
 | Implement a feature | /team-feature | $team-feature |

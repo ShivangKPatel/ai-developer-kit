@@ -1,0 +1,119 @@
+{
+  "core": {
+    "packages": [],
+    "files": []
+  },
+  "frontend": {
+    "packages": [
+      "react",
+      "react-dom",
+      "next",
+      "vue",
+      "@angular/core",
+      "svelte"
+    ],
+    "files": [
+      "next.config.js",
+      "next.config.ts",
+      "next.config.mjs"
+    ]
+  },
+  "backend": {
+    "packages": [
+      "express",
+      "fastify",
+      "@nestjs/core",
+      "django",
+      "flask",
+      "fastapi"
+    ],
+    "files": [
+      "manage.py",
+      "go.mod",
+      "pom.xml",
+      "Cargo.toml",
+      "pyproject.toml"
+    ]
+  },
+  "database": {
+    "packages": [
+      "pg",
+      "postgres",
+      "mysql2",
+      "prisma",
+      "@prisma/client",
+      "typeorm",
+      "sequelize",
+      "sqlalchemy",
+      "psycopg"
+    ],
+    "files": [
+      "schema.prisma",
+      "alembic.ini"
+    ]
+  },
+  "performance": {
+    "packages": [
+      "lighthouse",
+      "web-vitals",
+      "next"
+    ],
+    "files": [
+      "benchmarks.json",
+      "k6.config.js"
+    ]
+  },
+  "quality": {
+    "packages": [
+      "@playwright/test",
+      "playwright",
+      "vitest",
+      "jest",
+      "cypress",
+      "pytest"
+    ],
+    "files": [
+      "pytest.ini",
+      "playwright.config.ts",
+      "playwright.config.js",
+      "cypress.config.ts"
+    ]
+  },
+  "delivery": {
+    "packages": [],
+    "files": [
+      "Dockerfile",
+      "Jenkinsfile",
+      "cloudbuild.yaml",
+      "azure-pipelines.yml"
+    ]
+  },
+  "google": {
+    "packages": [
+      "firebase",
+      "firebase-admin",
+      "@google-cloud/bigquery",
+      "google-cloud-bigquery",
+      "@google-cloud/storage"
+    ],
+    "files": [
+      "firebase.json",
+      "app.yaml",
+      "cloudbuild.yaml"
+    ]
+  },
+  "cloud-ops": {
+    "packages": [
+      "aws-cdk-lib",
+      "@pulumi/pulumi",
+      "@azure/identity",
+      "boto3"
+    ],
+    "files": [
+      "main.tf",
+      "Pulumi.yaml",
+      "cdk.json",
+      "cloudbuild.yaml"
+    ]
+  }
+}

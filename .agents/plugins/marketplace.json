@@ -1,0 +1,20 @@
+{
+  "name": "ai-developer-kit",
+  "interface": {
+    "displayName": "AI Developer Kit"
+  },
+  "plugins": [
+    {
+      "name": "engineering-checks",
+      "source": {
+        "source": "local",
+        "path": "./plugins/engineering-checks"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

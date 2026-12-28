@@ -1,0 +1,30 @@
+[
+  {
+    "id": "google-bigquery",
+    "repository": "google/skills",
+    "revision": "c1e53fe4df7a0e6750e3fddff2f27f3f80c45631",
+    "path": "skills/cloud/bigquery-optimization/SKILL.md",
+    "blob": "00e3511fd8eefa569941488809c18b601af24415"
+  },
+  {
+    "id": "google-openapi",
+    "repository": "google/skills",
+    "revision": "c1e53fe4df7a0e6750e3fddff2f27f3f80c45631",
+    "path": "skills/cloud/api-gateway-openapi-spec-authoring/SKILL.md",
+    "blob": "50b2d8d7c76f6c6c0b9a538e3cef81700dbbcf74"
+  },
+  {
+    "id": "pstack",
+    "repository": "cursor/plugins",
+    "revision": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+    "path": "pstack/skills/poteto-mode/SKILL.md",
+    "blob": "82a1941713eb18905b93f7c5b2004664f6722898"
+  },
+  {
+    "id": "gstack-review",
+    "repository": "garrytan/gstack",
+    "revision": "02281892935757bbb16d7a8b1ab6a279b01f538d",
+    "path": "review/SKILL.md",
+    "blob": "83365d282799f367b77b2518b13f738079b0c9ce"
+  }
+]

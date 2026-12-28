@@ -41,6 +41,7 @@ for command in (["node", "install.mjs"], [sys.executable, "install.py"]):
             step(b"Personal |", down + b"\r")
             step(b"Claude Code", b"\x1b[A\r")
             step(b"Project folder", os.fsencode(tmp) + b"\r")
+            step(b"Choose packs", b"\r")
             step(b"Select individual files", down + b"\r")
             step(b"0 selected", down + b" \r")
             step(b"Skip optional hook", b"\r")
