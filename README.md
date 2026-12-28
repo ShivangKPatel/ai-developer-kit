@@ -134,6 +134,10 @@ The relay implements a limited [A2A 1.0 HTTP+JSON](https://a2a-protocol.org/late
 
 ## Cloud Ops team
 
+### Application and infrastructure in different locations
+
+Cloud Ops treats the current Git checkout as the record root, not the only source. It asks the developer for exact approved application, IaC and CI/CD locations and revisions, and obtains business requirements and pricing/budget evidence from the actual responsible owners. Source records and unresolved questions block material discovery; no automatic access to other repositories. Run `python3 .ai/devops/ops.py questions <run-id>` after initializing a run. See [multi-root source discovery](project/.ai/devops/references/source-discovery.md). Existing run records without the source map must be revised or started anew; project memory stays intact.
+
 For an independently installable distribution containing only Cloud Ops, use the [standalone Cloud Ops Kit](cloud-ops-kit/README.md). Copy that folder outside the target project and run its installer; no AI Developer Kit files are required.
 
 Cloud Ops extends the same project-context conventions to AWS, GCP, Azure and hybrid infrastructure. It is a **requirements-first decision and review workflow**, not an always-on cloud executor. It installs through the same installers and has no new hooks. For an existing recorded installation, use the reviewed local kit: `python3 install.py --update-local /path/to/project` then `python3 install.py --update-local /path/to/project --apply` (or the equivalent `node install.mjs` commands). This preserves the recorded scope, updates only unchanged stock files, and stops on customized Cloud Ops files rather than mixing versions. It does not fetch from GitHub. For fresh installations, run the matching installer in preview mode, then apply the reviewed changes. Existing customizations are preserved. Use Python 3.9+ and Git from the project root for the local Ops decision record.

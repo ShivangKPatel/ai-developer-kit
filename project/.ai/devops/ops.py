@@ -415,7 +415,133 @@ def memory_command(a):
     print("Project memory is local evidence, not cloud authorization. Existing runs must use the current revision.")
 
 
+SOURCE_REQUESTS = {
+    "application": ("Developer / application owner",
+        "Where are the relevant application repositories and exact folders, branches/revisions, entrypoints, workers and build/dependency files? Provide authorized read-only access or a revision-bound sanitized runtime map."),
+    "infrastructure": ("Infrastructure maintainer",
+        "Where are the IaC repositories, modules, deployment manifests and environment-specific configuration? Identify exact paths/revisions, approved account/region and current baseline or confirm greenfield."),
+    "delivery": ("Developer / release owner",
+        "Where are CI/CD and deployment pipelines, image/build definitions and artifact-to-infrastructure mappings? Give exact paths/revisions or explicitly confirm there is no existing pipeline."),
+    "business": ("Project / business owner",
+        "Confirm business outcome, expected workload and growth, users, critical flows, data/compliance, availability, performance, recovery targets and acceptance criteria. Identify approved requirements or owner references."),
+    "pricing": ("Budget owner / FinOps",
+        "Confirm budget currency, monthly and one-time limits, usage assumptions, current spend if authorized, contracts, discounts, tax basis, and approved region-specific price sources or sanitized billing estimates; do not send credentials or raw billing exports."),
+}
+OPTIONAL_SOURCE_DOMAINS = {"operations", "data", "network", "security"}
+SOURCE_STATUSES = {"verified", "missing", "inaccessible", "not_applicable"}
+N_A_DOMAINS = {"application", "infrastructure", "delivery", *OPTIONAL_SOURCE_DOMAINS}
+
+
+def source_discovery_record(case):
+    # Old run records intentionally fail the new discovery gate until reconfirmed.
+    return obj(case.get("source_discovery", {"confirmation_ref": "", "sources": [], "questions": []}),
+               "source_discovery")
+
+
+def source_questions(case):
+    """Return structured requests for missing evidence. Never follows a source locator."""
+    record = source_discovery_record(case)
+    sources = arr(record.get("sources"), "source inventory")
+    questions = arr(record.get("questions"), "developer questions")
+    covered = set()
+    pending = []
+    ids = []
+    for src in sources:
+        fields(src, ("id", "domain", "status"), "source")
+        ident, domain, status = src["id"], src["domain"], src["status"]
+        ids.append(ident)
+        require(domain in set(SOURCE_REQUESTS) | OPTIONAL_SOURCE_DOMAINS, "Unknown source domain: " + domain)
+        require(status in SOURCE_STATUSES, "Invalid source status: " + status)
+        covered.add(domain)
+        if status in {"missing", "inaccessible"}:
+            pending.append({"id": "SRC-" + ident, "domain": domain,
+                "recipient": SOURCE_REQUESTS.get(domain, ("Relevant technical owner", ""))[0],
+                "ask": src.get("request") or ("Provide the exact approved locator, revision and scoped read-only access or sanitized evidence for " + ident),
+                "status": status})
+        elif status == "verified":
+            for key in ("locator", "revision", "access_ref", "evidence"):
+                if not resolved(src.get(key)):
+                    pending.append({"id": "SRC-" + ident + "-" + key,
+                        "domain": domain, "recipient": SOURCE_REQUESTS.get(domain, ("Relevant technical owner", ""))[0],
+                        "ask": "Supply confirmed " + key + " for " + ident + "; do not assume an unverified source is accessible.",
+                        "status": "missing"})
+        else:
+            require(domain in N_A_DOMAINS, "Business requirements and pricing evidence cannot be not_applicable")
+            if not resolved(src.get("evidence")) or not resolved(src.get("access_ref")):
+                pending.append({"id": "SRC-" + ident, "domain": domain, "recipient": "Project owner",
+                    "ask": "Confirm why " + ident + " genuinely does not exist or is inapplicable, with an actual approval reference.",
+                    "status": "missing"})
+    unique(ids, "source IDs")
+    for domain, (recipient, ask) in SOURCE_REQUESTS.items():
+        if domain not in covered:
+            pending.append({"id": "SRC-" + domain, "domain": domain, "recipient": recipient,
+                            "ask": ask, "status": "missing"})
+    qids = []
+    for q in questions:
+        fields(q, ("id", "ask", "recipient", "status"), "developer question")
+        qids.append(q["id"])
+        require(q["status"] in {"open", "resolved"}, "Invalid developer question status")
+        if q["status"] == "open" or not resolved(q.get("resolution_ref")):
+            pending.append({"id": q["id"], "domain": "clarification", "recipient": q["recipient"],
+                "ask": q["ask"], "status": "open"})
+    unique(qids, "developer question IDs")
+    if not resolved(record.get("confirmation_ref")):
+        pending.append({"id": "SRC-CONFIRM", "domain": "source_map", "recipient": "Developer / relevant source owner",
+                        "ask": "Confirm the complete scoped source inventory and cross-repository relationships with an actual decision reference.",
+                        "status": "missing"})
+    return pending
+
+
+def resolved(value):
+    try:
+        string(value, "value")
+        return True
+    except ValueError:
+        return False
+
+
+def discovery_questions(case):
+    pending = source_questions(case)
+    r = obj(case.get("requirements"), "requirements")
+    budget = r.get("budget")
+    targets = r.get("targets")
+    for key, recipient, ask, test in (
+        ("BUDGET", "Budget owner / FinOps", "Confirm currency, monthly cap, one-time cap and cost basis.", lambda: validate_budget(budget)),
+        ("TARGETS", "Business / service owner", "Confirm p95 latency, peak throughput, availability, RTO and RPO targets.", lambda: validate_targets(targets)),
+        ("WEIGHTS", "Project owner", "Agree performance, availability and price weights totaling 100.", lambda: validate_weights(r.get("weights"))),
+    ):
+        try:
+            test()
+        except (ValueError, KeyError, TypeError):
+            pending.append({"id": key, "domain": "requirements", "recipient": recipient, "ask": ask, "status": "missing"})
+    for key in ("outcome", "environment", "criticality", "workload", "data_and_compliance", "maintenance_and_approval", "provider_interaction", "confirmation_ref"):
+        if not resolved(r.get(key)):
+            pending.append({"id": "REQ-" + key, "domain": "requirements", "recipient": "Project / business owner",
+                "ask": "Confirm " + key.replace("_", " ") + " using actual evidence and owner input.", "status": "missing"})
+    if not r.get("allowed_scopes"):
+        pending.append({"id": "REQ-scope", "domain": "requirements", "recipient": "Project / cloud owner",
+                        "ask": "Confirm approved environment, provider, account and region in project memory; never widen scope implicitly.",
+                        "status": "missing"})
+    if not r.get("acceptance"):
+        pending.append({"id": "REQ-acceptance", "domain": "requirements", "recipient": "Project / business owner",
+                        "ask": "Confirm measurable acceptance criteria.", "status": "missing"})
+    if not r.get("flows"):
+        pending.append({"id": "REQ-flows", "domain": "requirements", "recipient": "Developer / cloud owner",
+                        "ask": "Confirm runtime dependencies, provider interactions and data flows.", "status": "missing"})
+    x = obj(case.get("runtime"), "runtime")
+    missing = [k for k in ("revision", "baseline", "load_evidence", "scaling_and_state", "build_and_release", "limits_and_failure_modes",
+                            "entrypoints", "execution_paths", "dependencies", "network_and_data_flows", "evidence") if not x.get(k)]
+    if missing or x.get("blocking_unknowns"):
+        pending.append({"id": "RUNTIME", "domain": "runtime", "recipient": "Developer / runtime owner",
+                        "ask": "Supply verified runtime evidence for: " + ", ".join(missing + list(x.get("blocking_unknowns", []))),
+                        "status": "missing"})
+    return pending
+
+
 def discovery(case):
+    pending = source_questions(case)
+    require(not pending, "Source discovery blocked; ask the developer/owners using questions <run-id>: " +
+            ", ".join(q["id"] for q in pending))
     r = fields(case.get("requirements"), ("outcome", "owner", "environment", "criticality", "workload", "data_and_compliance", "maintenance_and_approval", "provider_interaction", "confirmation_ref"), "requirements")
     texts(r.get("non_goals"), "non_goals", nonempty=False)
     ac = arr(r.get("acceptance"), "acceptance", nonempty=True)
@@ -705,7 +831,7 @@ def main():
     ms.add_argument("file")
     for name in ("owner", "reference", "expected-digest"):
         ms.add_argument("--" + name, required=True)
-    for cmd in ("init", "status", "rank", "digest", "check", "approve", "revise", "packet"):
+    for cmd in ("init", "status", "questions", "rank", "digest", "check", "approve", "revise", "packet"):
         p = sub.add_parser(cmd)
         p.add_argument("run_id")
         if cmd == "init":
@@ -756,6 +882,8 @@ def main():
             ensure_current_memory(case, active)
         if a.command.startswith("mail-"):
             mailbox(case, path, a)
+        elif a.command == "questions":
+            print(json.dumps({"run_id": a.run_id, "round": case["round"], "pending": discovery_questions(case)}, indent=2))
         elif a.command == "digest":
             print(candidate_digest(case))
         elif a.command == "rank":
@@ -779,6 +907,7 @@ def main():
             if a.phase == "review":
                 selection(case)
             data = {k: case[k] for k in ("run_id", "round", "task", "requirements", "runtime", "project_memory")}
+            data["source_discovery"] = source_discovery_record(case)
             if a.phase in ("comparison", "review"):
                 data["options"] = case["options"]
             if a.phase == "review":
@@ -794,9 +923,12 @@ def main():
                 fresh = json.loads(template.read_text(encoding="utf-8"))
                 case["requirements"] = fresh["requirements"]
                 case["runtime"] = fresh["runtime"]
+                case["source_discovery"] = fresh["source_discovery"]
                 case["requirements"].update(profile_seed(active, old_env if old_env in active["environments"] else None))
             case["project_memory"] = active
             case["requirements"]["confirmation_ref"] = ""
+            case["source_discovery"] = source_discovery_record(case)
+            case["source_discovery"]["confirmation_ref"] = ""
             case.update(options=[], selection={}, reviews=[], exchanges=[], approval=None, baseline_exception="")
             write(path, case)
             print("New round", case["round"], "- reconfirm requirements, compare and obtain fresh reviews")

@@ -62,7 +62,8 @@ def main():
         if a.tool in {"both","claude"}: allowed.add(".claude")
         if a.tool in {"both","codex"}: allowed.update({".agents",".codex"})
         pending, conflicts, preserved = [], [], []
-        baseline = json.loads((SOURCE.parent/"upgrade-v1.json").read_text()) if a.upgrade else {}
+        baselines = [json.loads((SOURCE.parent/name).read_text()) for name in
+                     ("upgrade-v1.json", "upgrade-v1.2.1.json")] if a.upgrade else []
         for src in sorted(SOURCE.rglob("*")):
             if src.is_symlink(): raise ValueError("Linked template: "+str(src))
             if not src.is_file(): continue
@@ -80,7 +81,7 @@ def main():
                 if original == data: continue
                 if rel.as_posix() in SHARED_CONTEXT:
                     preserved.append(str(rel))
-                elif baseline.get(rel.as_posix()) == hashlib.sha256(original).hexdigest():
+                elif any(baseline.get(rel.as_posix()) == hashlib.sha256(original).hexdigest() for baseline in baselines):
                     pending.append((rel,dst,data,original))
                 else:
                     conflicts.append(str(rel))

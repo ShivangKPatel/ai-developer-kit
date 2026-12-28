@@ -36,6 +36,10 @@ def fixture():
             "constraints":copy.deepcopy(c["requirements"]["constraints"])}},
         "facts":[],"decisions":[],"confirmation_ref":"Synthetic owner confirmation",
         "confirmed_at":"2026-12-28T00:00:00+00:00"}
+    c["source_discovery"] = {"confirmation_ref":"Synthetic source map approval","questions":[],
+        "sources":[{"id":domain+"-source","domain":domain,"status":"verified",
+                    "locator":domain+"-repo:approved-folder","revision":"Synthetic immutable version",
+                    "access_ref":"Synthetic permitted evidence","evidence":"Synthetic observed source"} for domain in ops.SOURCE_REQUESTS]}
     c["runtime"].update(revision="mock revision",baseline="Synthetic baseline",load_evidence="Mock load model",
         scaling_and_state="Synthetic stateless",build_and_release="Synthetic build",limits_and_failure_modes="Mock failure",
         entrypoints=["mock:main"],execution_paths=["mock:handler"],dependencies=["mock DB"],
@@ -87,6 +91,42 @@ class Ops(unittest.TestCase):
         with self.assertRaises(ValueError): ops.discovery(c)
         c = fixture(); c["options"].pop()
         with self.assertRaises(ValueError): ops.rank_options(c)
+
+    def test_multi_repository_source_gate(self):
+        c = fixture()
+        self.assertEqual(ops.discovery_questions(c), [])
+        ops.discovery(c)
+        c["source_discovery"]["sources"].append({"id":"second-service","domain":"application","status":"inaccessible",
+                                                 "locator":"another-repo:service","request":"Provide read-only service source"})
+        self.assertIn("SRC-second-service", [q["id"] for q in ops.discovery_questions(c)])
+        with self.assertRaisesRegex(ValueError, "second-service"): ops.rank_options(c)
+        c["source_discovery"]["sources"][-1].update(status="verified",revision="Observed revision",
+                                               access_ref="Actual test scope",evidence="Test observed source")
+        ops.discovery(c)
+        c["source_discovery"]["questions"].append({"id":"Q1","recipient":"Developer","ask":"Which deploy maps the commit?",
+                                                  "status":"open","resolution_ref":""})
+        with self.assertRaisesRegex(ValueError, "Q1"): ops.discovery(c)
+        c["source_discovery"]["questions"][0]["status"]="resolved"
+        with self.assertRaisesRegex(ValueError, "Q1"): ops.discovery(c)
+        c["source_discovery"]["questions"][0]["resolution_ref"]="Actual synthetic developer reply"
+        ops.discovery(c)
+        c["source_discovery"]["sources"] = [x for x in c["source_discovery"]["sources"] if x["domain"]!="pricing"]
+        with self.assertRaisesRegex(ValueError, "pricing"): ops.discovery(c)
+        c["source_discovery"]["sources"].append({"id":"price","domain":"pricing","status":"not_applicable",
+                                                 "evidence":"Mock reason","access_ref":"Synthetic owner"})
+        with self.assertRaisesRegex(ValueError, "cannot be not_applicable"): ops.discovery(c)
+        c = fixture()
+        next(x for x in c["source_discovery"]["sources"] if x["domain"]=="infrastructure").update(
+            status="not_applicable",evidence="Owner confirmed greenfield",access_ref="Actual synthetic owner decision")
+        ops.discovery(c)
+        c["source_discovery"]["confirmation_ref"] = ""
+        with self.assertRaisesRegex(ValueError, "SRC-CONFIRM"): ops.discovery(c)
+        c = fixture(); reviews(c); ops.review(c)
+        c["source_discovery"]["sources"][0]["revision"] = "New app revision"
+        with self.assertRaisesRegex(ValueError, "stale"): ops.review(c)
+        c = fixture(); del c["source_discovery"]
+        self.assertTrue(ops.discovery_questions(c))
+        with self.assertRaisesRegex(ValueError, "Source discovery blocked"): ops.discovery(c)
 
     def test_scope_and_constraints(self):
         c = fixture(); c["options"][1]["scopes"][0]["account"] = "other"
@@ -175,11 +215,14 @@ class Ops(unittest.TestCase):
                 call("init","No overwrite",ok=False)
                 self.assertIn("BLOCKED",call("status"))
                 call("check","--stage","discovery",ok=False)
+                pending=json.loads(call("questions"))["pending"]
+                self.assertTrue({"application","infrastructure","delivery","business","pricing"}.issubset({q["domain"] for q in pending}))
                 c=fixture(); c["project_memory"]=previous["profile"]; reviews(c); file.write_text(json.dumps(c))
                 self.assertIn("opt-1",call("rank"))
                 packet=json.loads(call("packet","ops-iam","--phase","review"))
                 self.assertIn("candidate_digest",packet)
                 self.assertEqual(packet["project_memory"]["project_id"],previous["profile"]["project_id"])
+                self.assertEqual(packet["source_discovery"],c["source_discovery"])
                 c["requirements"]["allowed_providers"]=["aws","gcp"]; file.write_text(json.dumps(c))
                 call("packet","ops-iam","--phase","discovery",ok=False)
                 c["requirements"]["allowed_providers"]=["aws"]; file.write_text(json.dumps(c))
