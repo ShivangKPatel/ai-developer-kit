@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -301,7 +302,12 @@ def setup_memory(path):
               "| revision:", m["revision"])
         print("Nothing changed. Use memory-show and memory-set for explicitly approved updates.")
         return
-    print("Cloud Ops project setup | Enter q to cancel. Do not enter credentials or secrets.")
+    ui = runpy.run_path(str(Path(__file__).with_name("ops_menu.py")))
+    tty, menu = ui["TTY"], ui["menu"]
+    print("Cloud Ops project setup | Q to cancel. Do not enter credentials or secrets.")
+    if tty:
+        print("\n1/5  Project identity")
+        print("This is the checkout that owns the local Ops record. Name the project and the person who can approve its scope.")
     def ask(prompt, default=None, optional=False):
         while True:
             v = input(prompt).strip()
@@ -319,25 +325,59 @@ def setup_memory(path):
     project = ask("Project name [" + Path.cwd().name + "]: ", Path.cwd().name)
     owner = ask("Confirm actual project owner: ")
     names = ["aws", "gcp", "azure", "onprem"]
-    print("Allowed providers: 1 AWS, 2 GCP, 3 Azure, 4 On-premises")
-    while True:
-        tokens = [x.strip().lower() for x in ask("Select provider(s), comma-separated numbers or names: ").split(",")]
-        providers = [dict(zip("1234", names)).get(x, x) for x in tokens]
-        if set(providers) <= PROVIDERS and len(providers) == len(set(providers)):
-            break
-        print("Select one or more distinct allowed providers.")
+    provider_labels = ["AWS | Amazon Web Services", "GCP | Google Cloud Platform",
+                       "Azure | Microsoft Azure", "On-premises | approved private infrastructure"]
+    if tty:
+        selected = menu("2/5  Approved cloud providers", provider_labels, multi=True,
+                        description="Mark only providers explicitly approved for this project. Space marks a provider; Enter accepts selected providers. AWS-only means AWS-only designs.")
+        providers = [names[i] for i in selected]
+    else:
+        print("Allowed providers: 1 AWS, 2 GCP, 3 Azure, 4 On-premises")
+        while True:
+            tokens = [x.strip().lower() for x in ask("Select provider(s), comma-separated numbers or names: ").split(",")]
+            providers = [dict(zip("1234", names)).get(x, x) for x in tokens]
+            if set(providers) <= PROVIDERS and len(providers) == len(set(providers)):
+                break
+            print("Select one or more distinct allowed providers.")
+    print("Approved providers:", ", ".join(providers))
     environments = {}
     while True:
-        env = ask("Approved environment name (Enter to finish/skip scope): ", optional=True)
-        if not env:
-            break
-        while True:
-            provider = providers[0] if len(providers) == 1 else ask("Provider (" + ", ".join(providers) + "): ").lower()
-            if provider in providers:
+        if tty:
+            if environments:
+                more = menu("3/5  Approved environment scopes",
+                            ["Finish scope registration", "Add another environment/account/region"],
+                            description="Each scope binds a provider to one actual environment, account/project/subscription and region. Add only explicitly approved scopes.")
+                if more == 0:
+                    break
+            elif menu("3/5  Approved environment scopes",
+                      ["Register an approved scope", "Skip for now | scope must be confirmed during discovery"],
+                      description="Register exact environments and cloud boundaries. If they are unknown, skip rather than inventing a scope.") == 1:
                 break
-            print("Provider is outside the approved project boundary.")
-        account = ask("Approved account/project/subscription alias (not a secret): ")
-        region = ask("Approved region or location: ")
+            envs = ["dev", "staging", "production", "test"]
+            choice = menu("3/5  Environment",
+                          ["Development (dev)", "Staging (staging)", "Production (production)", "Test (test)", "Custom environment name"],
+                          description="Select the exact environment name used by your project, or choose Custom to enter another value. No environment is granted access by this record.")
+            env = envs[choice] if choice < len(envs) else ask("Exact approved environment name: ")
+            provider = (providers[0] if len(providers) == 1 else
+                        providers[menu("3/5  Scope provider", [provider_labels[names.index(p)] for p in providers],
+                                       description="Choose the approved provider for this particular environment scope.")])
+            account_prompt = {"aws":"AWS account alias", "gcp":"GCP project alias",
+                              "azure":"Azure subscription alias", "onprem":"Approved site/account alias"}[provider]
+            print("\n3/5  Scope |", env, "|", provider)
+            print("Enter a stable non-secret alias and the exact authorized region/location; no access keys, tokens or wildcard values.")
+            account = ask("Approved " + account_prompt + ": ")
+            region = ask("Approved region or location (exact identifier): ")
+        else:
+            env = ask("Approved environment name (Enter to finish/skip scope): ", optional=True)
+            if not env:
+                break
+            while True:
+                provider = providers[0] if len(providers) == 1 else ask("Provider (" + ", ".join(providers) + "): ").lower()
+                if provider in providers:
+                    break
+                print("Provider is outside the approved project boundary.")
+            account = ask("Approved account/project/subscription alias (not a secret): ")
+            region = ask("Approved region or location: ")
         scope = dict(provider=provider, account=account, region=region, environment=env)
         try:
             scope_key(scope)
@@ -350,16 +390,45 @@ def setup_memory(path):
             print("Scope already registered.")
         else:
             profile["allowed_scopes"].append(scope)
-        print("Add another environment or scope, or press Enter at the next environment prompt.")
+            print("Registered for review:", env, "|", provider, "|", account, "|", region)
+        if not tty:
+            print("Add another environment or scope, or press Enter at the next environment prompt.")
+    if tty:
+        print("\n4/5  Owner confirmation")
+        print("Enter the actual approval or decision reference for the provider and scope boundaries. Do not invent an approval.")
     reference = ask("Actual owner approval/decision reference: ")
     m = {"format": "cloud-ops-memory/1", "project_id": uuid.uuid4().hex, "project_name": project,
          "owner": owner, "revision": 1, "allowed_providers": providers, "environments": environments,
          "facts": [], "decisions": [], "confirmation_ref": reference,
          "confirmed_at": dt.datetime.now(dt.timezone.utc).isoformat()}
     validate_memory(m)
-    print(json.dumps(m, indent=2, ensure_ascii=False))
-    print("Budget, SLOs, code execution and unresolved scopes must be confirmed in discovery before planning.")
-    if input("Owner confirms this exact profile? Type yes to save: ").strip().lower() != "yes":
+    if tty:
+        # Review the whole profile on the normal terminal before the final choice.
+        def safe(value):
+            return "".join(c if c.isprintable() else "?" for c in str(value))
+        print("\n5/5  Review Cloud Ops project memory")
+        print("Project:           ", safe(project))
+        print("Owner:             ", safe(owner))
+        print("Allowed providers: ", ", ".join(providers))
+        print("Approved scopes:")
+        if not environments:
+            print("  Not registered yet — scope must be confirmed in discovery.")
+        for env, profile in environments.items():
+            for scope in profile["allowed_scopes"]:
+                print("  " + " | ".join(safe(scope[key]) for key in ("environment", "provider", "account", "region")))
+        print("Owner reference:   ", safe(reference))
+        print("Local memory:       .ai/devops/memory/project.json (Git-ignored)")
+        print("Budget, SLOs and source locations/revisions will be requested when needed during discovery.")
+        print("No cloud calls or permissions are granted. Existing memory is never overwritten.")
+        ask("Review the profile above. Press Enter to continue or Q to cancel: ", optional=True)
+        confirmed = menu("5/5  Confirm project memory",
+                         ["Cancel without saving", "Save owner-confirmed project memory"],
+                         description="Save only if the actual owner confirms the reviewed provider and environment boundaries.") == 1
+    else:
+        print(json.dumps(m, indent=2, ensure_ascii=False))
+        print("Budget, SLOs, code execution and unresolved scopes must be confirmed in discovery before planning.")
+        confirmed = input("Owner confirms this exact profile? Type yes to save: ").strip().lower() == "yes"
+    if not confirmed:
         print("Cancelled. No project memory written.")
         return
     # Validate again at the point of use; exclusive creation protects existing memory.
@@ -376,7 +445,10 @@ def memory_command(a):
         try:
             setup_memory(path)
         except (EOFError, KeyboardInterrupt):
-            print("\nCancelled. No project memory written.")
+            if path.exists():
+                print("\nInput interrupted; a project memory file exists. Inspect it with memory-show before continuing.")
+            else:
+                print("\nCancelled. No project memory written.")
         return
     if a.command == "memory-show":
         m = load_memory()
