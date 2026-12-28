@@ -4,6 +4,7 @@
   "round": 1,
   "task": "",
   "project_memory": null,
+  "source_discovery": {"confirmation_ref": "", "sources": [], "questions": []},
   "requirements": {
     "outcome": "", "owner": "", "environment": "", "criticality": "",
     "workload": "", "data_and_compliance": "", "maintenance_and_approval": "",

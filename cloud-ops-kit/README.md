@@ -53,6 +53,10 @@ The primary assistant coordinates 13 specialists: ops-business, ops-runtime, ops
 
 ## Project memory
 
+### Application and infrastructure in different locations
+
+Cloud Ops treats the current Git checkout as the record root, not the only source. It asks the developer for exact approved application, IaC and CI/CD locations and revisions, and obtains business requirements and pricing/budget evidence from the actual responsible owners. Source records and unresolved questions block material discovery; no automatic access to other repositories. Run `python3 .ai/devops/ops.py questions <run-id>` after initializing a run. See [multi-root source discovery](project/.ai/devops/references/source-discovery.md). Existing run records without the source map must be revised or started anew; project memory stays intact.
+
 Each checkout keeps an independent Git-ignored profile at .ai/devops/memory/project.json. Confirm project, owner, cloud provider(s), environment/account/region, budget, targets, hard constraints, verified facts and architecture decisions. An AWS-only profile excludes other clouds from every alternative, including rejected alternatives; never expand scope without a new explicit owner decision. See [project memory](project/.ai/devops/references/project-memory.md) for initialization and updates. After installation, configure through the wizard:
 
 ```sh

@@ -4,6 +4,8 @@ The record is JSON under .ai/runs/ops-<id>/case.json. Initialize using ops.py af
 
 ## Discovery fields
 
+First complete the task-specific source_discovery inventory and question record (see [multi-root source discovery](source-discovery.md)). It covers application, infrastructure, delivery, business and pricing; each relevant source has its own locator, revision, access reference and evidence or an explicitly approved genuinely inapplicable status. Missing/inaccessible sources and open questions block discovery. The coordinator asks the developer or actual business/budget owner. The read-only `questions <run-id>` command lists pending inputs. Separate source revisions are part of the candidate digest. Existing 1.2.1 cases must reconfirm or start fresh; project memory format is unchanged.
+
 Fill the generated template with confirmed owner/environment, requirements and evidence. "confirmation_ref" points to the actual owner decision. "acceptance": [{"id":"AC1","criterion":"observable outcome"}]. "allowed_scopes": [{"provider":"aws","account":"approved account identifier or stable sanitized alias","region":"approved region","environment":"production"}]. Use exact scoped identifiers; verify the mapping outside this file. "constraints": [{"id":"HC1","description":"documented hard constraint"}]. "flows" records provider interaction and network/data paths; include single-cloud dependencies or absence with evidence. Budget basis includes currency/period, taxes, contracts and exclusions. For an inapplicable metric, do not enter a fabricated number: ask the owner to define a measurable bound or stop and provide read-only advice without passing the gate.
 
 ## Options
@@ -80,6 +82,7 @@ First load `memory-show`. Memory initialization and explicit updates are documen
 
 
 - status: first blocked stage and candidate digest.
+- questions: consolidated outstanding source, requirements and runtime questions.
 - check --stage discovery: required facts confirmed.
 - rank: feasible/infeasible paths, cost bounds, metrics, scores and dominated flags.
 - check --stage selection: feasible choice, rationale, artifact and action shape.
